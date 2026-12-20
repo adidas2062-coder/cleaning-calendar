@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-uI9G04f3CssrnBsuOpU3uc19+jzyoy3YWf6LXUQgssk=' 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-nMmLkeVLX5X+jm6Pk7WrIQBx0PwZTTbAQT1k2Sj3/wE=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-uI9G04f3CssrnBsuOpU3uc19+jzyoy3YWf6LXUQgssk=' 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-bZ34eWK8Y78lBCb5niJ4tcEm/rC3W39SqaUXoXYIzyM=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
 <script>// Home Screen installation uses the current document URL. Keep its fragment
 // on explicit invite visits only. Never add credentials to a plain launch.
 try{history.scrollRestoration='manual'}catch{}
@@ -610,6 +610,9 @@ body:is([data-access="viewer"],[data-access="editor"],[data-access="widget"]) :i
 #shareBox .link{min-height:44px;padding-inline:10px;color:var(--red,#a63a2b)}
 #shareBox .row-actions{margin-block:8px}
 #gcBox [data-pair]{margin-top:8px;min-height:44px}
+body[data-access="public"] #phoneSend{display:none!important}
+#gcBox :is([data-copy-public],[data-pair],a.link){display:inline-flex;align-items:center;min-height:44px;margin:4px 12px 0 0;max-width:100%;white-space:normal;word-break:keep-all}
+#gcBox [data-copy-public]{font-weight:650}
 
 /* Keep the reading scale steady across rotations without limiting pinch zoom. */
 html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -1569,22 +1572,30 @@ const Device=(()=>{
   }
 
   async function call(action,value,key=secret){
-    if(self!==top||!valid(key))throw Error('denied');
+    const open=!key&&SV.access==='public'&&(action==='read'||action==='write');
+    if(self!==top||(!open&&!valid(key)))throw Error('denied');
+    const body=open?{action:'calendar.'+action}:{action,key,value};
+    if(open&&action==='write')body.value={revision:value.revision,op:value.op,state:value.state};
     const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),action==='write'?40000:20000);
     try{
-      const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action,key,value}),referrerPolicy:'no-referrer',cache:'no-store',credentials:'omit',signal:ctrl.signal});
+      const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(body),referrerPolicy:'no-referrer',cache:'no-store',credentials:'omit',signal:ctrl.signal});
       if(!res.ok||!/^application\/json/i.test(res.headers.get('Content-Type')||''))throw Error('network');
       const obj=await res.json();
       if(obj?.denied===true)throw Error('denied');
+      if(open&&obj?.invalid===true)throw Error('invalid');
       if(!obj||obj.failed)throw Error('server');
+      if(action==='read'&&open){
+        if(obj.access!=='public'||!obj.state?.items||!Object.keys(obj.state.items).length)throw Error('server');
+        obj.time=null;
+      }
       if(action==='read'&&!goodRecord(obj))throw Error('server');
       return obj;
     }finally{clearTimeout(tm)}
   }
-  return {restore,remember,persisted,forget,call,valid,accept(k){secret=k;storageIssue=false;keepStorage()},needsRepair:()=>repair,uncertain:()=>storageIssue,stopped:()=>unpaired&&standalone(),has:()=>valid(secret),same:k=>secret===k,store};
+  return {restore,remember,persisted,forget,call,valid,asPublic(){secret='';restoredGrant=''},accept(k){secret=k;storageIssue=false;keepStorage()},needsRepair:()=>repair,uncertain:()=>storageIssue,stopped:()=>unpaired&&standalone(),has:()=>valid(secret),same:k=>secret===k,store};
 })();
 function goodRecord(r){
-  return r&&Number.isSafeInteger(r.revision)&&r.revision>0&&r.state&&['items','logs','plans','moves'].every(k=>r.state[k]&&typeof r.state[k]==='object'&&!Array.isArray(r.state[k]))&&/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time);
+  return r&&Number.isSafeInteger(r.revision)&&r.revision>0&&r.state&&['items','logs','plans','moves'].every(k=>r.state[k]&&typeof r.state[k]==='object'&&!Array.isArray(r.state[k]))&&(r.access==='public'?r.time===null:/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time));
 }
 const svDeep=o=>JSON.parse(JSON.stringify(o));
 /* 명령마다 고유한 16~60자 영숫자·하이픈 ID */
@@ -1614,7 +1625,20 @@ function svState(st){
 // Calendar layout and guides work even before a device is paired.
 Object.assign(SV,{access:'owner',loading:true,updated:0,source:'initial',otherTab:false,cacheError:false,request:0,activeOp:'',touched:0});
 function hasChanges(){return !!(SV.dirty||SV.inflight||SV.last||SV.timer)}
+// Keep pending public changes in this tab only. They never contain an invitation,
+// and are compared with a fresh server revision before any retry on reload.
+const publicDraft127='clean.calendar.public.pending.v1';
 function remember(){
+  if(publicCalendar()){
+    try{
+      if(SV.dirty||SV.last)sessionStorage.setItem(publicDraft127,JSON.stringify({
+        access:'public',time:null,revision:SV.rev,state:S,request:SV.last,dirty:SV.dirty,updated:SV.updated
+      }));
+      else sessionStorage.removeItem(publicDraft127);
+      SV.cacheError=false;
+    }catch{SV.cacheError=!!(SV.dirty||SV.last)}
+    return;
+  }
   Device.remember({access:SV.access,revision:SV.rev,state:S,time:SV.time,pending:SV.pending,updated:SV.updated,
     request:SV.last,dirty:!!SV.dirty});
 }
@@ -1638,14 +1662,14 @@ function rejectConnection(e){
   SV.err=e.message==='denied'?'denied':'network';
   if(SV.ready)SV.source='local';
 }
-function svBlocked(){toast(isGuest()?(viewOnly()?'보기 전용입니다. 항목·주기에서 다른 링크로 열 수 있어요.':'공유받은 달력에서는 완료만 바꿀 수 있어요'):'완료 체크 링크를 연결하면 기록을 바꿀 수 있어요')}
+function svBlocked(){toast(publicCalendar()||!SV.ready?'최신 일정을 불러온 뒤 다시 시도해 주세요.':isGuest()?(viewOnly()?'보기 전용입니다. 항목·주기에서 공개 달력을 열 수 있어요.':'이 링크는 완료만 바꿀 수 있어요. 항목·주기에서 공개 달력을 열 수 있어요.'):'다른 탭의 변경을 먼저 확인하세요.')}
 async function svLoad(candidate=''){
   if(self!==top||SV.loading||SV.inflight||SV.otherTab)return;
   if(candidate&&!Device.valid(candidate)){
     if(!SV.ready&&!Device.has()){SV.err='denied';svShow()}
     return;
   }
-  if(!candidate&&!Device.has()){SV.source='new';svShow();return}
+  if(!candidate&&!Device.has()&&!publicCalendar()){SV.source='new';svShow();return}
   if(candidate&&hasChanges()&&!Device.same(candidate)){toast('기기에 남은 변경을 먼저 동기화해 주세요');return}
   if(hasChanges()&&SV.ready&&!candidate&&!SV.conflict){svFlush();return}
   const gen=++SV.request,start=SV.touched;
@@ -1671,7 +1695,7 @@ async function svLoad(candidate=''){
     else applyRecord(r,false,!!candidate);
   }catch(e){
     if(gen!==SV.request||start!==SV.touched||SV.otherTab)return;
-    if(e.message==='denied'){discardRejectedInvite(candidate);SV.retryInvite='';clearTimeout(SV.retryTimer);if(candidate&&SV.ready&&Device.has()){toast('이 링크는 만료됐어요. 기존 연결을 유지합니다.');return}}
+    if(e.message==='denied'){discardRejectedInvite(candidate);SV.retryInvite='';clearTimeout(SV.retryTimer);if(candidate&&SV.ready&&(Device.has()||publicCalendar())){toast('이 링크는 만료됐어요. 기존 연결을 유지합니다.');return}}
     else if(!SV.ready){
       if(candidate)SV.retryInvite=candidate;
       const n=SV.retries||0;
@@ -1725,12 +1749,15 @@ async function svFlush(why){
     }else if(r.conflict){
       SV.conflict=true;SV.err='conflict';
     }else throw Error('server')
-  }catch(e){if(SV.inflight===req)rejectConnection(e)}
+  }catch(e){if(SV.inflight===req){
+    if(e.message==='invalid'){SV.err='invalid';SV.conflict=true}
+    else rejectConnection(e)
+  }}
   finally{
     if(SV.inflight===req){
       SV.inflight=null;remember();svShow();
       if(follow)svFlush();
-      else if(SV.conflict&&!SV.loading)svLoad();
+      else if(SV.conflict&&SV.err!=='invalid'&&!SV.loading)svLoad();
     }
   }
 }
@@ -1743,7 +1770,7 @@ function svRetry(){
   }
   if(SV.retryInvite&&!Device.has()){svLoad(SV.retryInvite);return}
   if(SV.err==='storage'){startDevice();return}
-  if(!Device.has()||SV.err==='denied'){showPair();return}
+  if(!publicCalendar()&&(!Device.has()||SV.err==='denied')){showPair();return}
   if(hasChanges()||SV.pending&&!isGuest()){svFlush('google');return}
   svLoad();
 }
@@ -1758,6 +1785,7 @@ async function acceptRemote(){
 }
 function svText(){
   if(SV.otherTab)return '다른 탭에서 변경됨 · 이 탭은 저장 중지';
+  if(SV.err==='invalid')return '변경을 저장할 수 없어요. 최신 기록을 다시 불러와 주세요.';
   if(SV.conflict)return '변경이 겹쳐 기기의 기록을 보존했어요';
   if(!SV.ready){
     if(SV.err==='storage')return '기기에 저장된 정보를 읽을 수 없어요';
@@ -1766,6 +1794,7 @@ function svText(){
     return '';
   }
   if(SV.cacheError&&hasChanges())return '기기 저장 불가 · 동기화 전 창을 닫지 마세요';
+  if(publicCalendar()&&hasChanges())return SV.err||!navigator.onLine?'전송 대기 · 저장될 때까지 창을 닫지 마세요':'공개 달력에 저장 중…';
   if(SV.err==='denied')return '기기 기록 · 개인 링크 다시 연결';
   if(hasChanges())return SV.err||!navigator.onLine?'이 기기에 저장 · 동기화 대기':'저장 중…';
   if(SV.cacheError)return (isGuest()?accessName(SV.access):'저장됨')+' · 기기 저장 불가, 이 창에서만 연결돼요';
@@ -1773,11 +1802,12 @@ function svText(){
     const d=new Date(SV.updated);
     return '기기 기록'+(SV.updated?' · '+(d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):'');
   }
+  if(publicCalendar())return '누구나 편집 가능 · '+(SV.pending?'캘린더 반영 대기':'저장됨');
   if(isGuest())return accessName(SV.access)+(SV.pending?' · 일정 반영 대기':' · 최신 기록');
-  return SV.pending?'저장됨 · 캘린더 반영 대기':'저장됨 · Google 캘린더 반영됨';
+  return SV.pending?'저장됨 · 캘린더 반영 대기':'저장됨 · Google 캘린더 반영됨 · 공개 편집';
 }
 function canOfferLink(){
-  return !SV.ready&&!SV.loading&&!SV.otherTab&&!SV.switching&&
+  return !publicCalendar()&&!SV.ready&&!SV.loading&&!SV.otherTab&&!SV.switching&&
     (SV.err==='denied'||(!SV.err&&!SV.retryInvite&&!Device.has()&&SV.source==='new'));
 }
 function svShow(){
@@ -1797,7 +1827,7 @@ function svShow(){
 function renderSync(){
   if(!SV.ready)$('sheet').textContent='';
   $('saveInfo').textContent=svText();
-  $('syncNote').textContent='최근 기록은 이 브라우저에도 보관됩니다. 공용 기기라면 사용 후 연결을 해제해 주세요.';
+  $('syncNote').textContent=publicCalendar()?'이 달력은 누구나 보고 편집할 수 있어요. 개인 정보는 입력하지 마세요.':'최근 기록은 이 브라우저에도 보관됩니다. 공용 기기라면 사용 후 연결을 해제해 주세요.';
 }
 function renderGc(){
   const box=$('gcBox');
@@ -1808,7 +1838,7 @@ function renderGc(){
     (SV.ready&&!isGuest()?'<label class="ts">알림 시간 (서울)<input type="time" id="gcTime" value="'+esc(SV.time)+'" '+(busy?'disabled':'')+'></label>':'')+
     '<div class="row-actions"><button class="btn ghost" data-gcretry="1" '+(busy?'disabled':'')+'>'+(SV.conflict?'서버 기록 불러오기':canOfferLink()?'링크 연결':SV.loading?'확인 중':SV.err&&!SV.ready?'다시 시도':'동기화')+'</button>'+
     (SV.err==='storage'?'<button class="btn ghost" data-pair="1">받은 주소로 열기</button>':'')+
-    (SV.ready?'<button class="btn ghost" data-unpair="1" '+(busy||hasChanges()?'disabled':'')+'>이 기기 연결 해제</button>':'')+'</div>'+invitationPanel();
+    (SV.ready&&!publicCalendar()?'<button class="btn ghost" data-unpair="1" '+(busy||hasChanges()?'disabled':'')+'>이 기기 연결 해제</button>':'')+'</div>'+invitationPanel();
   if(opened&&$('shareBox'))$('shareBox').open=true;
 }
 function showPair(){
@@ -1854,10 +1884,21 @@ async function disconnect(){
 async function startDevice(){
   let candidate=takeCleaningInvite();
   SV.loading=true;SV.err='';SV.source='initial';svShow();
-  const cache=await Device.restore();
+  let cache=await Device.restore();
   if(SV.nextInvite){candidate=SV.nextInvite;SV.nextInvite=''}
   if(Device.stopped()&&!cache)candidate='';
   if(cache&&candidate&&!Device.valid(candidate))candidate='';
+  // A bare URL opens the shared editor even after a prior restricted invitation.
+  // Keep an owner session and any unsubmitted changes in their original context.
+  if(!candidate&&(!cache||(cache.access&&cache.access!=='owner'&&!cache.dirty&&!cache.request))){
+    Device.asPublic();setAccess('public');
+    try{
+      const draft=JSON.parse(sessionStorage.getItem(publicDraft127));
+      if(draft?.access==='public'&&goodRecord(draft)&&(draft.request||draft.dirty))SV.heldEdits=draft;
+    }catch{}
+    SV.loading=false;
+    await svLoad();return;
+  }
   if(cache){
     setAccess(cache.access);
     // Only the owner's previously verified snapshot can render offline.
@@ -1892,7 +1933,7 @@ async function startDevice(){
 function catchUp(){
   if(!SV.ready&&SV.err==='storage'&&!SV.loading&&!$('pairBox')){startDevice();return}
   if(!SV.ready&&SV.retryInvite&&!SV.loading){svLoad(SV.retryInvite);return}
-  if(!SV.ready&&Device.has()&&!SV.loading){svLoad();return}
+  if(!SV.ready&&(Device.has()||publicCalendar())&&!SV.loading){svLoad();return}
   if(!SV.ready||SV.otherTab||SV.conflict||SV.loading||SV.inflight||SV.timer)return;
   if(hasChanges())svFlush();else if(Date.now()-SV.updated>30000||SV.err)svLoad();
 }
@@ -1909,6 +1950,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted)catchUp()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)catchUp()});
 window.addEventListener('storage',async e=>{
   if(e.key!==Device.store&&e.key!==null)return;
+  if(publicCalendar())return;
   if(!e.newValue){
     if((SV.ready||SV.loading)&&!hasChanges())location.replace(location.pathname);
     return;
@@ -1931,11 +1973,12 @@ setInterval(()=>{if(!document.hidden&&SV.ready&&!SV.loading&&!SV.otherTab&&!SV.c
 window.addEventListener('focus',()=>{if(!document.hidden&&SV.ready&&Date.now()-SV.updated>3500&&!hasChanges()&&!SV.conflict&&!SV.otherTab&&!SV.loading)svLoad()});
 
 const isGuest=()=>SV.ready&&SV.access!=='owner';
+const publicCalendar=()=>SV.access==='public';
 const viewOnly=()=>['viewer','widget'].includes(SV.access);
-const accessName=a=>({viewer:'보기 전용',editor:'공동 편집',widget:'위젯 · 보기 전용'}[a]||'');
-const canEditGroup=kind=>!viewOnly()&&(!isGuest()||kind==='logs');
+const accessName=a=>({public:'누구나 편집 가능',viewer:'보기 전용',editor:'공동 편집',widget:'위젯 · 보기 전용'}[a]||'');
+const canEditGroup=kind=>!viewOnly()&&(publicCalendar()||!isGuest()||kind==='logs');
 function canTapShared(t,d){
-  if(!isGuest()||d.d||d.v||d.how||d.gcretry||d.jump)return true;
+  if(publicCalendar()||!isGuest()||d.d||d.v||d.how||d.gcretry||d.jump)return true;
   if(['prev','next','calMode','goToday'].includes(t.id))return true;
   if(d.chip&&ui.sel>TODAY)return false;
   return !viewOnly()&&!!(d.quick||d.alert||d.tog||d.chip||d.part||d.tundo||d.tdone||t.id==='qtoggle');
@@ -1943,7 +1986,7 @@ function canTapShared(t,d){
 function setAccess(access){
   SV.access=access||'owner';
   document.body.dataset.access=SV.access;
-  $('editor').inert=SV.access!=='owner';
+  $('editor').inert=SV.access!=='owner'&&!publicCalendar();
 }
 function linkRoleName(role){return role==='editor'?'완료 체크':'보기 전용'}
 async function manageInvite(action,role){
@@ -1982,10 +2025,18 @@ async function manageInvite(action,role){
 }
 function invitationPanel(){
   if(!SV.ready)return '';
-  if(isGuest())return '<button type="button" class="link" data-pair="1">다른 링크로 열기</button>';
-  return '<details id="shareBox"><summary>달력 공유</summary><p class="ts">받은 분은 같은 기록을 봅니다. 완료 체크를 허용하면 다음 일정과 알림도 바뀝니다. 완료 체크 링크를 끊거나 새로 만들면 기존 위젯의 열기 링크도 만료됩니다. 개인 링크는 공유하지 마세요.</p>'+
+  const open='<p class="ts">일반 주소로 누구나 세척 기록과 일정을 수정할 수 있어요. 변경하면 모든 기기와 연결된 세척 일정에 반영됩니다.</p><button type="button" class="link" data-copy-public="1">공개 주소 복사</button>';
+  if(isGuest())return open+(publicCalendar()?'':'<a class="link" href="./">공개 달력에서 편집</a>')+'<button type="button" class="link" data-pair="1">관리용 링크로 열기</button>';
+  return open+'<details id="shareBox"><summary>달력 공유</summary><p class="ts">개인 링크는 공유하지 마세요. 아래 링크의 권한은 해당 링크를 열었을 때만 적용됩니다. 링크를 끊어도 공개 주소는 계속 열려요. 완료 체크 링크를 바꾸면 기존 위젯의 열기 링크도 만료됩니다.</p>'+
     ['editor','viewer'].map(role=>'<div class="row-actions"><button class="btn ghost" data-grant="'+role+'">'+linkRoleName(role)+' 링크 만들기</button><button class="link" data-revoke="'+role+'" aria-label="'+linkRoleName(role)+' 연결 끊기">끊기</button></div>').join('')+'</details>';
 }
+document.addEventListener('click',async e=>{
+  if(!e.target.closest('[data-copy-public]'))return;
+  e.stopImmediatePropagation();
+  const url=new URL('./',location.href).href;
+  try{await navigator.clipboard.writeText(url);toast('공개 주소를 복사했어요')}
+  catch{prompt('공개 주소를 복사하세요.',url)}
+},true);
 function svSetTime(el){
   const v=el.value;
   if(!SV.ready||SV.otherTab||isGuest()){el.value=SV.time;svBlocked();return}
@@ -1997,7 +2048,7 @@ function svSetTime(el){
 let drag=null,noClickUntil=0,lastTouch=0;
 const LP=300,SLOP=8;
 const cellAt=(x,y)=>{const el=document.elementFromPoint(x,y);return el&&el.closest?el.closest('.grid .cell'):null};
-function dBegin(tag,x,y,touch){if(isGuest())return;
+function dBegin(tag,x,y,touch){if(isGuest()&&!publicCalendar())return;
   dCleanup();
   drag={tag,item:tag.dataset.item,st:tag.dataset.st,from:tag.dataset.from,x0:x,y0:y,active:false,touch,tgt:null};
   drag.timer=setTimeout(()=>dActivate(x,y),LP);
