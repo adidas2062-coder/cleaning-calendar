@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-KTR3iihC6tvO0hvw+fVXQoGI47xzuiHb04ZXvxd8cC4=' 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-F02+tSfD9d2Js+odu0NKm4Sle6T+RuiBtog66uo9lvk=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-KTR3iihC6tvO0hvw+fVXQoGI47xzuiHb04ZXvxd8cC4=' 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-IHDIaP9AsJcKo/XBmN2dUmRQed4k57FGIIlUbmq9Cgk=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
 <script>// Take the personal link out of browser history before loading any other resource.
 function readCleaningInvite(){
   let url=new URL(location.href);
@@ -596,6 +596,68 @@ var fx={charcoal:'light',charcoaldark:'dark'}[tp],d=document.documentElement;d.s
 #pairBox .row-actions button,#gcBox .row-actions button{flex:1 1 auto;min-height:44px}
 [data-unlinked] .tsum b{display:none}
 
+/* Keep the reading scale steady across rotations without limiting pinch zoom. */
+html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{scroll-padding-bottom:calc(var(--tabh,66px) + 16px)}
+html:not(.calv) body{padding-bottom:calc(var(--tabh,64px) + 4px)}
+#guide .prod{font-size:15px;line-height:1.5;border-top-width:4px;padding:16px}
+#guide .prod .guideCopy{width:100%;max-width:680px;margin-inline:auto}
+#guide .prod .guideHead{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px 14px}
+#guide .prod h3{font-size:17px;font-weight:700;line-height:1.4;letter-spacing:-.015em;word-break:keep-all;overflow-wrap:anywhere}
+#guide .prod .model{line-height:1.5;margin:2px 0 0}
+#guide .prod .vbadge{margin:0;padding:3px 8px;font-size:12px;font-weight:600;border-radius:7px}
+#guide .prod h4{margin:14px 0 6px;font-weight:700;line-height:1.5;font-size:15px}
+#guide .prod ol{padding-left:1.46em;list-style:decimal}
+#guide .prod ol li::marker{font-weight:700;color:var(--teal);font-variant-numeric:tabular-nums}
+#guide .prod li{font-size:15px;line-height:1.5;padding-inline-start:3px;margin:0;text-wrap:pretty}
+#guide .prod li+li{margin-top:6px}
+#guide .guideWarnings{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--late) 6%,var(--card));border:1px solid color-mix(in srgb,var(--late) 18%,transparent)}
+#guide .guideWarnings h4{margin:0 0 5px;color:var(--late)}
+#guide .guideWarnings ul{padding-left:1.3em}
+#guide .guideWarnings li+li{margin-top:4px}
+#guide .prod .memo{padding:10px 12px;line-height:1.5;margin:12px 0 0}
+#guide .prod .src{line-height:1.65;margin-top:12px;padding-top:10px}
+#guide .src a{text-underline-offset:3px}
+#v-guide #guide>.sample,#v-set .sample{line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+#v-guide #guide>.sample{width:100%;max-width:680px;margin:6px auto 0}
+#v-guide #guide>.prod{scroll-margin-top:12px}
+#v-set .ed .h b{font-size:16px;line-height:1.4}
+#v-set .ed .f{row-gap:10px}
+#v-set .ed .row-actions{min-width:0}
+#v-set .ed .f input,#v-set .ed .f select,#gcTime{font-size:16px;min-width:0;max-width:100%}
+#gcTime{display:block;min-height:44px;width:100%;background:var(--bg);color:var(--ink);margin-top:4px;border:1px solid var(--line);padding-inline:10px;border-radius:10px}
+#gcBox .ts{display:block}
+#v-cal .deviceIntro{padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);gap:10px}
+#v-cal .deviceIntro span{display:flex;flex-direction:column;flex:1 1 144px;gap:3px}
+#v-cal .deviceIntro b{color:var(--ink);font-size:15px;font-weight:650}
+#v-cal .deviceIntro small{font-size:13px;line-height:1.5;word-break:keep-all;color:var(--mute)}
+#v-cal .deviceIntro .link{min-height:44px;text-decoration:none}
+@media(max-width:360px){
+  #guide .prod{padding:14px}
+  #guide .guideWarnings{padding:10px}
+}
+@media(orientation:landscape) and (max-height:520px){
+  #guide .prod{padding-block:12px 14px}
+  #guide .prod h4{margin-top:10px}
+  #guide .guideWarnings h4{margin-top:0}
+}
+@media(min-width:620px) and (max-width:759px) and (orientation:landscape) and (max-height:560px){
+  .setcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+  .setcol{display:flex;min-width:0;flex-direction:column;gap:10px}
+  .setcol>*{margin:0}
+}
+@media(min-width:620px) and (max-width:759px){
+  main,.top.rv,.tabs{padding-inline:max(14px,env(safe-area-inset-left),env(safe-area-inset-right))!important}
+}
+@media(min-width:620px) and (max-width:798px){
+  html.wide .mhead{flex-wrap:wrap;gap:4px}
+  html.wide .mhead h2{font-size:17px}
+  html.wide .mhead .nav{margin-left:auto}
+}
+@media(min-width:620px) and (max-width:810px){
+  .setcol .f{grid-template-columns:minmax(0,1fr)}
+}
+
 </style>
 </head>
 <body data-unlinked>
@@ -1073,13 +1135,13 @@ let guideHTML='';
 function renderGuide(){
   const NOG={lv:'none',steps:[],no:[],scope:'등록된 세척법 자료가 없어요.',src:[]};
   const BADGE={full:['y','국내 공식 자료로 대조'],part:['p','일부 미확인'],none:['n','공식 자료 미확인']};
-  const html=`<p class="sample">세척법은 제조사 권장 내용이에요. 달력 알림 주기는 항목·주기에서 정한 값이라 이와 별개예요.</p>`+PRODUCTS.filter(p=>GUIDE[p.id]||Object.values(S.items).some(i=>i.p===p.id)).map(p=>{const g=GUIDE[p.id]||NOG;
-    return `<article class="prod" id="g-${p.id}" style="--c:var(${p.c})"><h3>${esc(p.name)}</h3><div class="model">${esc(p.model)}</div>
-    <span class="vbadge ${(BADGE[g.lv]||BADGE.none)[0]}">${(BADGE[g.lv]||BADGE.none)[1]}</span>
+  const html=`<p class="sample">제조사 권장 세척법이에요. 알림은 ‘항목·주기’에서 설정하세요.</p>`+PRODUCTS.filter(p=>GUIDE[p.id]||Object.values(S.items).some(i=>i.p===p.id)).map(p=>{const g=GUIDE[p.id]||NOG;
+    return `<article class="prod" id="g-${p.id}" style="--c:var(${p.c})"><div class="guideCopy"><div class="guideHead"><div><h3>${esc(p.name)}</h3><div class="model">${esc(p.model)}</div></div>
+    <span class="vbadge ${(BADGE[g.lv]||BADGE.none)[0]}">${(BADGE[g.lv]||BADGE.none)[1]}</span></div>
     ${g.steps.length?`<h4>세척 순서</h4><ol>${g.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}
-    ${g.no.length?`<h4>하면 안 되는 것</h4><ul class="no">${g.no.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}
+    ${g.no.length?`<div class="guideWarnings"><h4>하면 안 되는 것</h4><ul class="no">${g.no.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div>`:''}
     ${g.scope?`<div class="memo"><b>확인 범위</b> ${esc(g.scope)}</div>`:''}
-    <div class="src">${g.src.length?'출처: '+g.src.map(([t,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`).join(', '):'출처: 확인한 공식 자료 없음'} · 12월 20일 확인</div></article>`}).join('');
+    <div class="src">${g.src.length?'출처: '+g.src.map(([t,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`).join(', '):'출처: 확인한 공식 자료 없음'} · 12월 20일 확인</div></div></article>`}).join('');
   if(html!==guideHTML){guideHTML=html;$('guide').innerHTML=html}
 }
 function renderEditor(){
@@ -1478,7 +1540,7 @@ function svShow(){
   $('saveInfo').textContent=t;
   if(!SV.ready){
     $('tsum').textContent='월간 달력';
-    $('today').innerHTML=SV.loading?'':'<div class="deviceIntro"><b>내 일정</b><button type="button" class="link" data-pair="1">개인 링크 연결</button></div>';
+    $('today').innerHTML=SV.loading?'<div class="deviceIntro" role="status"><span><b>저장된 일정을 불러오고 있어요</b></span></div>':'<div class="deviceIntro"><span><b>기존 기록 불러오기</b><small>처음 한 번만 개인 링크를 붙여 넣으세요.</small></span><button type="button" class="link" data-pair="1">개인 링크 연결</button></div>';
   }
   renderGc();
 }
