@@ -1,6 +1,7 @@
 {
   "name": "세척 달력",
   "short_name": "세척 달력",
+  "start_url": "./",
   "display": "standalone",
   "scope": "./",
   "id": "./",

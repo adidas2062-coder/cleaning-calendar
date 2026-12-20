@@ -2,7 +2,24 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src https://script.google.com https://accounts.google.com https://*.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-GPfpSCUUVlFAXgYkzhTks29imthFJIDQ8G5NJeUEqNs=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-KTR3iihC6tvO0hvw+fVXQoGI47xzuiHb04ZXvxd8cC4=' 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-F02+tSfD9d2Js+odu0NKm4Sle6T+RuiBtog66uo9lvk=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
+<script>// Take the personal link out of browser history before loading any other resource.
+function readCleaningInvite(){
+  let url=new URL(location.href);
+  const hash=new URLSearchParams(url.hash.slice(1));
+  let value=hash.get('key')||url.searchParams.get('key')||'';
+  if(url.hash||url.search){
+    try{history.replaceState(null,'',url.pathname)}
+    catch{location.replace(url.pathname);value=''}
+  }
+  url=null;
+  return value;
+}
+const takeCleaningInvite=(()=>{
+  let value=readCleaningInvite();
+  return ()=>{const v=value;value='';return v};
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="세척 달력">
@@ -562,22 +579,26 @@ var fx={charcoal:'light',charcoaldark:'dark'}[tp],d=document.documentElement;d.s
 </script>
 <!-- theme-picker:boot:end -->
 <style>
-.svgate {background:var(--bg);padding:max(16px,env(safe-area-inset-top)) 22px max(16px,env(safe-area-inset-bottom));overflow-y:auto}
-.svgate>div.connectCard {box-sizing:border-box;display:grid;justify-items:center;gap:14px;max-width:370px;width:100%;text-align:center;padding:28px 20px;border:0;border-radius:26px;box-shadow:0 8px 38px #36170009}
-.connectCard img {border-radius:22%;box-shadow:0 3px 14px #874a1d20}
-.connectCard h2 {font-size:22px;letter-spacing:-.03em;line-height:1.25;margin:0}
-.connectCard p {font-size:15px;line-height:1.55;color:var(--mute);word-break:keep-all;overflow-wrap:anywhere}
-.connectCard button.btn,.connectCard input {box-sizing:border-box;min-height:46px;width:100%;font-size:16px;border-radius:14px}
-.connectCard input {min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px 11px}
-.connectCard[aria-busy=true]:after {content:"";width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-right-color:var(--teal);animation:connectspin .85s linear infinite}
-@keyframes connectspin {to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.connectCard[aria-busy=true]:after{animation:none}}
-iframe[hidden]{display:none!important}
-@media(max-height:420px) {.svgate>div.connectCard{gap:8px;padding:15px 18px}.connectCard img{width:44px;height:44px}.connectCard h2{font-size:18px}}
+[data-unlinked] #v-cal :is(#phoneActions,#quick,#alerts,#alertsH,#sheet,.legend),
+[data-unlinked] #v-set :is(#addBox,#editor),
+[data-unlinked] #v-set .ed:not(#gcBox){display:none!important}
+[data-unlinked] .today {background:transparent;border:0;box-shadow:none}
+.deviceIntro{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:4px 1px}
+.deviceIntro b{font-size:15px;color:var(--mute);font-weight:500}
+.deviceIntro .link,.gcline .link{min-height:42px;padding:6px 12px;border-radius:13px;background:var(--tealsoft);color:var(--teal);font-weight:650}
+.gcline[hidden],.deviceIntro button[hidden]{display:none!important}
+#pairBox{box-sizing:border-box;background:var(--card);color:var(--ink);padding:21px;border:1px solid var(--line);border-radius:22px;width:min(calc(100vw - 32px),350px)}
+#pairBox::backdrop{background:rgba(20,15,7,.32)}
+#pairBox h2{margin:0;font-size:19px}
+#pairBox p{font-size:14px;line-height:1.5;color:var(--mute)}
+#pairBox input{font-size:16px;width:100%;min-height:44px;box-sizing:border-box;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+#pairBox .row-actions,#gcBox .row-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+#pairBox .row-actions button,#gcBox .row-actions button{flex:1 1 auto;min-height:44px}
+[data-unlinked] .tsum b{display:none}
 
 </style>
 </head>
-<body>
+<body data-unlinked>
 <header class="top rv">
   <div class="brand"><img id="app-icon" alt="" width="22" height="22" style="flex:none;border-radius:22%" src="./apple-touch-icon.png"><h1>세척 달력</h1><!-- theme-picker:button:start --><button type="button" class="tpbtn" id="tpOpen" aria-haspopup="dialog" aria-controls="tpDlg" aria-label="테마 바꾸기"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.1"/><circle cx="10.5" cy="7" r="1.1"/><circle cx="15.5" cy="7.5" r="1.1"/></svg><span>테마</span></button><!-- theme-picker:button:end --></div>
   <div class="tsum"><span id="tdate"></span><b id="tsum"></b></div>
@@ -748,7 +769,7 @@ const itemsSorted=()=>Object.values(S.items).filter(vis).sort((a,b)=>(a.o||99)-(
 function defaultState(){const s={items:{},logs:{},plans:{},moves:{}};DEF_ITEMS.forEach(i=>s.items[i.id]={...i});return s}
 const COL={items:'items',logs:'logs',plans:'plans',moves:'moves'};
 async function put(kind,obj){
-  if(!SV.ready){svBlocked();return false}
+  if(!SV.ready||SV.otherTab){svBlocked();return false}
   S[kind][obj.id]=obj;svQueue();render();return true;
 }
 /* 완료를 지우거나 고칠 때: 그 완료에서 나온 다음 예정을 이미 미뤘다면 미룬 날짜를 그대로 지킴 */
@@ -760,7 +781,7 @@ function guardPost(g){if(!g||!g.mv.length)return;const it=S.items[g.item];if(!it
   /* 기존 '다음 날짜' 칸(next)에 처음 예정일을 넣어 이전 판도 같은 미룬 일정을 읽게 함 (주기·옮김 기록은 그대로) */
   if(g.mv.some(m=>m.from>last1))put('items',{...it,next:g.b0,nextAl:last1});}
 async function del(kind,id){
-  if(!SV.ready){svBlocked();return false}
+  if(!SV.ready||SV.otherTab){svBlocked();return false}
   const g=kind==='logs'&&!guardBusy&&S.logs[id]?guardPre(S.logs[id].item):null;
   delete S[kind][id];if(g)guardPost(g);svQueue();render();return true;
 }
@@ -842,7 +863,7 @@ const ICON={
 const SHORT={fpa:'분유기',bw:'젖병세척기',pot:'분유포트',px:'소독기',hum:'가습기',etc:''};
 const TITLE={'px-in':'픽셀 내부·트레이','px-flt':'픽셀 후면 필터','fpa-can':'분유통 분해 세척','fpa-vin':'분유기 식초관 세척','pot-boil':'릴리브 포트 세척','hum-cit':'가습기 구연산 세척','bw-hepa':'젖병세척기 필터 교체','bw-scale':'젖병세척기 물때 제거'};
 const ttlOf=it=>TITLE[it.id]||((SHORT[it.p]?SHORT[it.p]+' ':'')+it.name);
-function renderToday(){
+function renderToday(){if(!SV.ready){$('tsum').textContent='';const d=parse(TODAY);$('tdate').textContent=(d.getMonth()+1)+'월 '+d.getDate()+'일 '+WD[d.getDay()]+'요일';return}
   const e=dayEntries(TODAY,TODAY),pend=e.filter(x=>x.st!=='done'),done=e.filter(x=>x.st==='done');
   const late=pend.filter(x=>x.st==='late').length,tod=pend.length-late;
   const d=parse(TODAY);$('tdate').textContent=(d.getMonth()+1)+'월 '+d.getDate()+'일 '+WD[d.getDay()]+'요일';
@@ -1077,10 +1098,6 @@ function renderEditor(){
   </div>`}).join('');
   $('nProd').innerHTML=PRODUCTS.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
 }
-function renderSync(){
-  $('saveInfo').textContent=svText();
-  $('syncNote').innerHTML='기록은 이 Apps Script 웹앱의 저장소에만 저장돼요. 기존 Claude 앱의 세척 달력과는 동기화되지 않아요.';
-}
 /* 항목·주기: 펼친 화면은 두 열을 위부터 같은 간격으로 쌓고, 접으면 원래 순서 한 열 */
 let setCols=null;
 function stackSet(){
@@ -1122,7 +1139,7 @@ function show(v){calIgnoreUntil=Date.now()+300;ui.v=v;document.documentElement.c
   if(v==='cal'&&typeof restoreCal==='function')restoreCal();if(v==='set'&&typeof stackSet==='function')stackSet()}
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;const d=t.dataset;
-  if(!SV.ready&&!d.svload){svBlocked();return}
+  if(d.pair){showPair();return}if(d.unpair){disconnect();return}if((!SV.ready||SV.otherTab)&&!d.d&&!d.v&&!d.gcretry){if(t.closest('main')&&!['goToday','prev','next','calMode'].includes(t.id))svBlocked();return}
   if(d.v)show(d.v);
   else if(d.d){if(Date.now()<noClickUntil)return;ui.wk=null;const tg=e.target.closest('.tag');ui.focus=tg?tg.dataset.item:null;if(ui.sel!==d.d){ui.edit=null;ui.ics=null}ui.sel=d.d;renderCal();renderSheet();
     const fc=ui.focus&&$('card-'+ui.focus);(fc||$('sheet')).scrollIntoView({block:fc?'center':'nearest'})}
@@ -1137,8 +1154,8 @@ document.addEventListener('click',e=>{
   else if(d.snzx)snzClose();
   else if(d.tundo){const l=S.logs[d.tundo];if(l){const keep={...l},it=S.items[l.item];toast((it?it.tag:'')+' 완료를 되돌릴까요?',()=>del('logs',keep.id))}}
   else if(t.id==='qtoggle'){const q=$('quick'),open=q.hidden;q.hidden=!open;t.setAttribute('aria-expanded',open);t.textContent=open?'빠른 기록 닫기':'+ 빠른 기록'}
-  else if(d.gcretry){if(!cleaningLink.active())connectPage();else svRetry()}
-  else if(d.svload){SV.conflict=false;connectPage()}
+  else if(d.gcretry)svRetry();
+
   else if(d.mvgo){const ed=ui.edit,v=$('mvDate')?.value;if(!ed)return;
     const done=ed.kind==='fix'?editDone(ed.log,v):moveEntry(ed.item,ed.date,v);
     if(done){ui.edit=null;render()}}
@@ -1221,165 +1238,84 @@ $('nAdd').addEventListener('click',()=>{
   $('nTag').value='';$('nName').value='';toast(tag+' 추가했어요. 최근 완료일을 넣으면 달력에 나와요');
 });
 
-/* ---------- Apps Script 저장·'세척 일정(앱 연동)' 반영 어댑터 ----------
-   전송은 google.script.run의 loadCleaning()과 saveCleaning() 두 함수만 씀.
-   화면은 기록 전체와 항목별 가장 빠른 예정일만 보내고, Google 캘린더 처리는 서버가 함.
-   캘린더 ID·로그인 키·사용자 정보는 다루지 않고, 브라우저 저장소도 쓰지 않음. */
+/* 기기 보관과 전용 캘린더 동기화 */
 const GNAME='세척 일정(앱 연동)';
 const SV={ready:false,loading:false,loadErr:'',conflict:false,rev:0,time:'09:00',pending:false,saved:false,dirty:false,timer:null,inflight:null,last:null,err:'',gen:0};
 const BATCH=200;
-// Google remains the authority. The public page has no records, user IDs, passwords or OAuth tokens.
-const cleaningLink=(()=>{
-  'use strict';
-  const entry='cleaning.source.v1', pin='230704ea30ac5d57d434de3bb994b4ae3920ee09c16cfc65869621b451346c1a';
-  let id='',session=null,pending=null,num=0,frame=null,tab=null;
-  const errors={login:'Google 계정 확인이 필요해요. 연결 창에서 로그인한 뒤 이 화면으로 돌아오세요.',broken:'연결이 끊겼어요. 다시 시도해 주세요.',bad:'개인용 세척 달력 링크를 확인해 주세요.'};
-  const unavailable=()=>new Error(errors.broken);
-  function end(){
-    if(session){
-      session.port.close();
-      for(const job of session.jobs.values()){clearTimeout(job.timer);job.fail(unavailable())}
-      session=null;
-    }
-    if(frame){frame.remove();frame=null}
-    if(tab){try{if(!tab.closed)tab.close()}catch{}tab=null}
-  }
-  function belongs(source,owner){
-    // The HTML Service frame is nested within a Google wrapper.
-    try{for(let i=0;i<6 && source;i++){
-      if(source===owner)return true;
-      if(source===source.parent)break;
-      source=source.parent;
-    }}catch{}
-    return false;
-  }
-  const google=/^https:\/\/(?:[a-z0-9-]+-script\.googleusercontent\.com|script\.googleusercontent\.com)$/i;
-  function openChannel(mode){
-    if(!id)return Promise.reject(new Error(errors.bad));
-    if(pending)return pending;
-    end();
-    const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
-    const url='https://script.google.com/macros/s/'+id+'/exec?api=pages&mode='+mode+'&attempt='+nonce;
-    pending=new Promise((resolve,reject)=>{
-      let owner;
-      const timeout=setTimeout(()=>fail(errors.login),mode==='tab'?120000:8000);
-      const detach=()=>{clearTimeout(timeout);window.removeEventListener('message',got)};
-      function fail(message){detach();end();reject(new Error(message))}
-      function got(e){
-        if(!google.test(e.origin)||!e.data||e.data.type!=='cleaning-bridge-1'||e.data.attempt!==nonce||
-           !e.ports||e.ports.length!==1||!owner||!belongs(e.source,owner))return;
-        detach();
-        const port=e.ports[0], jobs=new Map();
-        session={port,jobs,loaded:false,mode};
-        port.onmessage=({data:m})=>{
-          if(!m||!jobs.has(m.id))return;
-          const job=jobs.get(m.id);jobs.delete(m.id);clearTimeout(job.timer);
-          if(m.fail)job.fail(new Error('개인 기록을 확인하지 못했어요. 다시 시도해 주세요.'));
-          else job.ok(m.value);
-        };
-        port.postMessage({type:'ok'});
-        resolve();
-      }
-      addEventListener('message',got);
-      if(mode==='tab'){
-        owner=tab=window.open(url,'_blank');
-        if(!owner)fail('창이 차단됐어요. 이 사이트의 연결 창을 허용해 주세요.');
-      }else{
-        frame=document.createElement('iframe');
-        frame.hidden=true;frame.referrerPolicy='no-referrer';frame.setAttribute('title','비공개 세척 달력 연결');
-        frame.src=url;document.body.append(frame);owner=frame.contentWindow;
-      }
-    }).finally(()=>{pending=null});
-    return pending;
-  }
-  function invoke(type,value){
-    return new Promise((ok,fail)=>{
-      const s=session;
-      if(!s||s.mode==='tab'&&(!tab||tab.closed)){end();fail(unavailable());return}
-      const seq=++num;
-      const timer=setTimeout(()=>{s.jobs.delete(seq);fail(unavailable());if(session===s)end()},type==='ping'?4000:40000);
-      s.jobs.set(seq,{ok,fail,timer});
-      try{s.port.postMessage({type,value,id:seq})}catch{end()}
+// Server checks the key on each operation. The site never sends private requests with cookies.
+const Device=(()=>{
+  const endpoint='https://script.google.com/macros/s/AKfycbyM-wb1T4KrmljoEk2-Oo9sp0XjRJ9nlwYUBOnbAv9zCXe_aRpARG7ZW5rQCKHvtYoqPw/exec',store='clean.personal.v2',name='device';
+  const enc=new TextEncoder(),dec=new TextDecoder();
+  let secret='',dbPromise,serial=Promise.resolve(),epoch=0,previous=null;
+  const valid=k=>typeof k==='string'&&/^[0-9a-f]{64}$/.test(k);
+  const db=()=>dbPromise||(dbPromise=new Promise((resolve,reject)=>{
+    const req=indexedDB.open('cleaning-private-v2',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore(name);
+    req.onerror=req.onblocked=()=>reject(new Error('device'));
+    req.onsuccess=()=>resolve(req.result);
+  }));
+  async function localKey(create){
+    const db1=await db();
+    const generated=create?await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']):null;
+    return new Promise((resolve,reject)=>{
+      const tx=db1.transaction(name,create?'readwrite':'readonly'),os=tx.objectStore(name),r=os.get('local');
+      let key;
+      r.onsuccess=()=>{key=r.result;if(!key&&create){key=generated;os.add(key,'local')}};
+      tx.oncomplete=()=>key?resolve(key):reject(new Error('device'));
+      tx.onabort=tx.onerror=()=>reject(new Error('device'));
     });
   }
-  async function configure(value){
-    if(self!==top)throw new Error(errors.bad);
-    const m=String(value||'').trim().match(/^(?:https:\/\/script\.google\.com\/macros\/s\/)?([A-Za-z0-9_-]{32,160})(?:\/exec)?$/);
-    if(!m)return false;
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(m[1]));
-    if(Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('')!==pin)return false;
-    id=m[1];
-    try{localStorage.setItem(entry,id)}catch{}
-    return true;
+  const encode=arr=>{let s='';for(let i=0;i<arr.length;i+=8192)s+=String.fromCharCode(...arr.subarray(i,i+8192));return btoa(s)};
+  const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  async function restore(){
+    if(self!==top)return null;
+    try{
+      previous=localStorage.getItem(store);
+      if(!previous)return null;
+      const row=JSON.parse(previous),key=await localKey(false);
+      const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(row.iv)},key,decode(row.data));
+      const packet=JSON.parse(dec.decode(data));
+      if(!valid(packet.key)||!goodRecord(packet))return null;
+      secret=packet.key;
+      return packet;
+    }catch{return null}
   }
-  async function initial(){
-    let target=new URLSearchParams(location.hash.substring(1)).get('app');
-    if(!target)try{target=localStorage.getItem(entry)}catch{}
-    if(!await configure(target))throw new Error(errors.bad);
-    await openChannel('frame');
+  function remember(payload){
+    if(!secret||!SV.ready)return;
+    const e=epoch,s=JSON.stringify({...payload,key:secret});
+    serial=serial.then(async()=>{
+      if(e!==epoch)return;
+      const key=await localKey(true),iv=crypto.getRandomValues(new Uint8Array(12));
+      const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(s));
+      if(e!==epoch)return;
+      if(localStorage.getItem(store)!==previous){SV.otherTab=true;svShow();return}
+      const fresh=JSON.stringify({iv:encode(iv),data:encode(new Uint8Array(data))});
+      localStorage.setItem(store,fresh);previous=fresh;SV.cacheError=false;
+    }).catch(()=>{SV.cacheError=true;svShow()});
   }
-  async function call(fn,arg){
-    if(!id||!session)throw unavailable();
-    if(fn!=='loadCleaning'&&fn!=='saveCleaning')throw unavailable();
-    if(fn==='loadCleaning'||!session.loaded){
-      const s=session;
-      const r=await invoke('read');
-      if(s!==session||!r||!Number.isSafeInteger(r.revision)||r.revision<1||!r.state||!r.state.items||!r.state.logs)throw unavailable();
-      s.loaded=true;
-      if(fn==='loadCleaning')return r;
-    }
-    return await invoke('write',arg);
+  function forget(){
+    epoch++;secret='';try{localStorage.removeItem(store);localStorage.removeItem('cleaning.source.v1');previous=null}catch{}
+    if(dbPromise)dbPromise.then(d=>d.close()).catch(()=>{});
+    try{indexedDB.deleteDatabase('cleaning-private-v2')}catch{}
   }
-  addEventListener('pagehide',()=>{if(!SV.inflight)end()});
-  addEventListener('pageshow',e=>{if(e.persisted && !SV.inflight && !SV.err && !SV.dirty && !SV.timer)connectPage()});
-  return {call,initial,configure,openChannel,hasId:()=>!!id,active:()=>!!session};
+  async function call(action,value,key=secret){
+    if(self!==top||!valid(key))throw Error('denied');
+    const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),action==='write'?40000:20000);
+    try{
+      const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action,key,value}),referrerPolicy:'no-referrer',cache:'no-store',credentials:'omit',signal:ctrl.signal});
+      if(!res.ok||!/^application\/json/i.test(res.headers.get('Content-Type')||''))throw Error('network');
+      const obj=await res.json();
+      if(!obj||obj.denied)throw Error('denied');
+      if(obj.failed)throw Error('server');
+      if(action==='read'&&!goodRecord(obj))throw Error('server');
+      return obj;
+    }finally{clearTimeout(tm)}
+  }
+  return {restore,remember,forget,call,valid,accept(k){secret=k},has:()=>valid(secret),same:k=>secret===k,store};
 })();
-function connectionView(busy,message){
-  document.body.setAttribute('aria-busy',String(busy));
-  for(const el of document.querySelectorAll('main, nav.tabs, header.top'))el.inert=true;
-  let g=$('svGate');
-  if(!g){g=document.createElement('div');g.id='svGate';g.className='svgate';document.body.appendChild(g)}
-  const linked=cleaningLink.hasId();
-  g.setAttribute('role','dialog');g.setAttribute('aria-label','세척 달력 연결');
-  g.innerHTML='<div class="connectCard"><img width="72" height="72" src="./apple-touch-icon.png" alt=""><h2>세척 달력</h2><p role="status"></p></div>';
-  const card=g.firstChild;
-  card.querySelector('p').textContent=message;
-  if(busy){card.setAttribute('aria-busy','true');return}
-  if(!linked){
-    const i=document.createElement('input');
-    i.type='url';i.id='privateAppURL';i.placeholder='기존 Google 웹앱 주소';i.autocomplete='off';i.setAttribute('aria-label',i.placeholder);
-    card.append(i);
-  }
-  const b=document.createElement('button');
-  b.type='button';b.className='btn';
-  b.textContent=linked?'Google 계정으로 연결':'기존 달력 연결';
-  b.onclick=async(e)=>{
-    e.stopPropagation();
-    if(linked)return connectPage(true);
-    if(await cleaningLink.configure($('privateAppURL').value))connectPage();
-    else card.querySelector('p').textContent='기존 세척 달력의 Google 웹앱 주소를 확인해 주세요.';
-  };
-  card.append(b);
-  if(linked){
-    const r=document.createElement('button');r.className='btn ghost';r.textContent='다시 시도';
-    r.onclick=e=>{e.stopPropagation();connectPage()};card.append(r);
-  }
+function goodRecord(r){
+  return r&&Number.isSafeInteger(r.revision)&&r.revision>0&&r.state&&['items','logs','plans','moves'].every(k=>r.state[k]&&typeof r.state[k]==='object'&&!Array.isArray(r.state[k]))&&/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time);
 }
-async function connectPage(tab=false){
-  const resume=!!(SV.last||SV.err||SV.dirty||SV.inflight);
-  if(!resume)SV.ready=false;
-  connectionView(true,tab?'연결 창을 열었어요. 확인 뒤 이 화면으로 돌아오세요.':'비공개 기록을 확인하고 있어요…');
-  try{
-    if(tab)await cleaningLink.openChannel('tab');
-    else await cleaningLink.initial();
-  }catch(e){
-    connectionView(false,cleaningLink.hasId()?e.message:'개인용 링크로 열거나 기존 Google 웹앱 주소를 붙여 넣어 주세요.');return;
-  }
-  if(resume){svGate();svRetry();return}
-  await svLoad();
-}
-function svCall(fn,arg){return cleaningLink.call(fn,arg)}
-const svMsg=e=>{const m=e&&(e.message||(typeof e==='string'?e:''));return m?String(m).slice(0,140):'연결이 끊겼거나 서버가 응답하지 않았어요'};
 const svDeep=o=>JSON.parse(JSON.stringify(o));
 /* 명령마다 고유한 16~60자 영숫자·하이픈 ID */
 function svOp(){let h='';try{const a=new Uint8Array(8);crypto.getRandomValues(a);h=Array.from(a,b=>b.toString(16).padStart(2,'0')).join('')}catch(e){}
@@ -1405,96 +1341,227 @@ function svState(st){
   return s;
 }
 /* 화면 막기: 불러오기 전·충돌 뒤 다시 불러오는 동안 입력 차단 */
-function svGate(){
-  const lock=!SV.ready;for(const el of [document.querySelector('main'),document.querySelector('nav.tabs'),document.querySelector('header.top')])if(el)el.inert=lock;
-  let g=$('svGate');
-  if(!lock){if(g)g.remove();document.body.removeAttribute('aria-busy');return}
-  if(!g){g=document.createElement('div');g.id='svGate';g.className='svgate';g.setAttribute('role','alertdialog');g.setAttribute('aria-modal','true');document.body.appendChild(g)}
-  document.body.setAttribute('aria-busy','true');
-  g.innerHTML=SV.loading
-    ?`<div><p>${SV.conflict?'다른 곳에서 바뀐 기록이 있어 다시 불러오는 중이에요…':'기록을 불러오는 중이에요…'}</p></div>`
-    :`<div><p><b>기록을 불러오지 못했어요</b></p><p class="ts">${esc(SV.loadErr)}</p><button class="btn" data-svload="1">다시 시도</button></div>`;
-  const b=g.querySelector('button');if(b)b.focus();
+// Calendar layout and guides work even before a device is paired.
+Object.assign(SV,{updated:0,source:'initial',otherTab:false,cacheError:false,request:0,activeOp:'',touched:0});
+function hasChanges(){return !!(SV.dirty||SV.inflight||SV.last||SV.timer)}
+function remember(){
+  Device.remember({revision:SV.rev,state:S,time:SV.time,pending:SV.pending,updated:SV.updated,
+    request:SV.last,dirty:!!SV.dirty});
 }
-function svBlocked(){toast(SV.loading?'기록을 불러오는 중이에요. 잠시만 기다려 주세요':'기록을 불러온 뒤에 바꿀 수 있어요')}
-async function svLoad(){
-  const g=++SV.gen;clearTimeout(SV.timer);SV.timer=null;SV.inflight=null;SV.dirty=false;SV.last=null;
-  SV.ready=false;SV.loading=true;SV.loadErr='';svGate();svShow();
-  let r;
-  try{r=await svCall('loadCleaning');if(!r||typeof r!=='object')throw new Error('불러온 내용이 올바르지 않아요')}
-  catch(e){if(g!==SV.gen)return;SV.loading=false;SV.loadErr=svMsg(e);svGate();svShow();return}
-  if(g!==SV.gen)return;
-  S=svState(r.state);
-  SV.rev=Number.isFinite(+r.revision)?+r.revision:0;SV.time=/^\d\d:\d\d$/.test(r.time||'')?r.time:'09:00';SV.pending=!!r.pending;SV.saved=!!r.state;
-  SV.err='';SV.loading=false;SV.ready=true;SV.conflict=false;
-  render();svGate();svShow();
+function applyRecord(r,local=false,force=false){
+  const wasPending=SV.pending!==!!r.pending||SV.conflict||hasChanges();
+  const changed=!SV.ready||SV.rev!==r.revision||SV.time!==r.time||JSON.stringify(S)!==JSON.stringify(r.state);
+  if(changed)S=svState(r.state);
+  SV.time=r.time;SV.rev=r.revision;SV.pending=!!r.pending;SV.ready=true;SV.saved=true;
+  SV.source=local?'local':'live';SV.updated=local?r.updated||0:Date.now();
+  SV.err='';SV.conflict=false;SV.dirty=!!(local&&r.dirty);
+  SV.last=local&&r.request||null;
+  document.body.removeAttribute('data-unlinked');
+  if(changed){render();sizePanels()}
+  if(!local&&(changed||force||wasPending||SV.cacheError))remember();
+  svShow();
 }
-/* 바뀐 직후 최대 200ms 안의 수정은 한 번에 묶어 보냄. 보내는 중이면 끝난 뒤 이어서 보냄 */
-function svQueue(){SV.dirty=true;if(!SV.timer&&!SV.inflight)SV.timer=setTimeout(svFlush,BATCH);svShow()}
-function svFlush(why){
+function rejectConnection(e){
+  SV.err=e.message==='denied'?'denied':'network';
+  if(SV.ready)SV.source='local';
+}
+function svBlocked(){toast('개인 링크를 연결하면 기록을 바꿀 수 있어요')}
+async function svLoad(candidate=''){
+  if(self!==top||SV.loading||SV.inflight||SV.otherTab)return;
+  if(candidate&&!Device.valid(candidate)){SV.err='denied';svShow();return}
+  if(!candidate&&!Device.has()){SV.source='new';svShow();return}
+  if(candidate&&hasChanges()&&!Device.same(candidate)){toast('기기에 남은 변경을 먼저 동기화해 주세요');return}
+  if(hasChanges()&&SV.ready&&!candidate&&!SV.conflict){svFlush();return}
+  const gen=++SV.request,start=SV.touched;
+  SV.loading=true;svShow();
+  try{
+    const r=await Device.call('read',undefined,candidate||undefined);
+    if(gen!==SV.request||start!==SV.touched||SV.otherTab)return;
+    if(candidate)Device.accept(candidate);
+    if(hasChanges()){
+      if(r.revision===SV.rev){SV.conflict=false;SV.err=''}
+      else if(r.time===SV.time&&JSON.stringify(r.state)===JSON.stringify(S)){SV.last=null;SV.dirty=false;applyRecord(r)}
+      else {SV.conflict=true;SV.err='conflict'}
+    }else if(SV.ready&&r.revision<SV.rev){SV.err='older'}
+    else applyRecord(r,false,!!candidate);
+  }catch(e){
+    if(gen===SV.request&&start===SV.touched)rejectConnection(e);
+  }finally{
+    if(gen===SV.request){
+      SV.loading=false;svShow();
+      if(hasChanges()&&!SV.err&&!SV.conflict&&!SV.inflight&&!SV.timer)svFlush();
+    }
+  }
+}
+function svQueue(){
+  if(!SV.ready||SV.otherTab)return;
+  SV.touched++;SV.dirty=true;SV.err=SV.conflict?'conflict':'';
+  remember();
+  if(!SV.timer&&!SV.inflight&&!SV.conflict)SV.timer=setTimeout(svFlush,BATCH);
+  svShow();
+}
+function nextRequest(){
+  return {revision:SV.rev,state:svDeep(S),time:SV.time,due:svDue(),op:svOp()};
+}
+async function svFlush(why){
   clearTimeout(SV.timer);SV.timer=null;
-  if(!SV.ready||SV.inflight)return;
-  let req;
-  if(why==='same'&&SV.last&&!SV.dirty)req=SV.last;
-  else{if(!SV.dirty&&!why)return;SV.dirty=false;
-    req={revision:SV.rev,state:svDeep(S),time:SV.time,due:svDue(),op:svOp()}}
-  SV.last=req;SV.inflight=req;SV.err='';const g=SV.gen;svShow();
-  svCall('saveCleaning',req).then(r=>{
-    if(g!==SV.gen||SV.inflight!==req)return;
-    SV.inflight=null;
-    if(r&&r.ok===true){
-      if(Number.isFinite(+r.revision))SV.rev=+r.revision;
-      SV.pending=!!r.pending;SV.saved=true;SV.last=null;SV.err='';
-      if(SV.dirty)svFlush();else svShow();
-    }else if(r&&r.conflict){
-      SV.conflict=true;toast('다른 곳에서 바뀐 기록이 있어 덮어쓰지 않았어요. 서버 기록을 다시 불러와요. 방금 바꾼 내용은 저장되지 않았어요');svLoad();
-    }else{SV.err=r&&r.message?String(r.message).slice(0,140):'서버가 저장을 받지 않았어요';svShow()}
-  },e=>{
-    if(g!==SV.gen||SV.inflight!==req)return;
-    SV.inflight=null;SV.err=svMsg(e);svShow();
-  });
+  if(!SV.ready||SV.inflight||SV.conflict||SV.otherTab)return;
+  if(!SV.last&&!SV.dirty&&why!=='google')return;
+  if(!SV.last){SV.last=nextRequest();SV.dirty=false}
+  const req=SV.last;
+  // A retry always reuses the original operation. Edits made during a save go into the next one.
+  if(!navigator.onLine){SV.err='network';remember();svShow();return}
+  SV.inflight=req;SV.err='';remember();svShow();
+  let follow=false;
+  try{
+    const r=await Device.call('write',req);
+    if(SV.inflight!==req)return;
+    if(r.ok===true&&Number.isSafeInteger(r.revision)&&r.revision>=SV.rev){
+      SV.rev=r.revision;SV.pending=!!r.pending;SV.saved=true;SV.source='live';SV.updated=Date.now();
+      SV.last=null;SV.err='';follow=SV.dirty;
+    }else if(r.conflict){
+      SV.conflict=true;SV.err='conflict';
+    }else throw Error('server')
+  }catch(e){if(SV.inflight===req)rejectConnection(e)}
+  finally{
+    if(SV.inflight===req){
+      SV.inflight=null;remember();svShow();
+      if(follow)svFlush();
+      else if(SV.conflict&&!SV.loading)svLoad();
+    }
+  }
 }
 function svRetry(){
-  if(!SV.ready){if(!SV.loading){SV.conflict=false;svLoad()}return}
-  if(SV.inflight){toast('지금 저장하는 중이에요');return}
-  if(SV.dirty){svFlush();return}
-  if(SV.err&&SV.last){svFlush('same');return}
-  if(!SV.saved){toast('아직 저장할 기록이 없어요');return}
-  svFlush('google');
+  if(SV.otherTab){if(!hasChanges())location.reload();else toast('다른 탭과 기록이 달라 이 화면의 변경을 보존했어요');return}
+  if(SV.loading||SV.inflight)return;
+  if(SV.conflict){
+    if(!confirm('이 기기에 아직 보내지 못한 변경이 있어요. 이 변경을 버리고 Google의 최신 기록을 불러올까요?'))return;
+    acceptRemote();return;
+  }
+  if(!Device.has()||SV.err==='denied'){showPair();return}
+  if(hasChanges()||SV.pending){svFlush('google');return}
+  svLoad();
 }
+async function acceptRemote(){
+  const start=SV.touched;
+  SV.loading=true;svShow();
+  try{
+    const r=await Device.call('read');
+    if(start===SV.touched&&!SV.otherTab){SV.dirty=false;SV.last=null;applyRecord(r)}
+  }catch{SV.err='conflict'}
+  finally{SV.loading=false;svShow()}
+}
+function svText(){
+  if(SV.otherTab)return '다른 탭에서 변경됨 · 이 탭은 저장 중지';
+  if(SV.conflict)return '변경이 겹쳐 기기의 기록을 보존했어요';
+  if(!SV.ready){
+    if(SV.err==='denied')return '개인 링크를 다시 확인해 주세요';
+    if(SV.err)return '연결을 확인한 뒤 링크를 다시 열어 주세요';
+    return '';
+  }
+  if(SV.cacheError&&hasChanges())return '기기 저장 불가 · 동기화 전 창을 닫지 마세요';
+  if(SV.err==='denied')return '기기 기록 · 개인 링크 다시 연결';
+  if(hasChanges())return SV.err||!navigator.onLine?'이 기기에 저장 · 동기화 대기':'저장 중…';
+  if(SV.cacheError)return 'Google에 저장됨 · 기기 보관 불가';
+  if(SV.err||SV.source==='local'){
+    const d=new Date(SV.updated);
+    return '기기 기록'+(SV.updated?' · '+(d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):'');
+  }
+  return SV.pending?'저장됨 · 캘린더 반영 대기':'저장됨 · Google 캘린더 반영됨';
+}
+function svShow(){
+  const t=svText(),q=$('gcLine'),button=q.querySelector('button');
+  q.querySelector('span').textContent=t;
+  button.hidden=SV.loading||!!SV.inflight||!(SV.err||SV.otherTab||SV.pending);
+  button.textContent=SV.otherTab?'확인':SV.conflict?'기록 비교':SV.err==='denied'||!Device.has()?'링크 연결':'다시 시도';
+  q.hidden=!t&&button.hidden;
+  $('saveInfo').textContent=t;
+  if(!SV.ready){
+    $('tsum').textContent='월간 달력';
+    $('today').innerHTML=SV.loading?'':'<div class="deviceIntro"><b>내 일정</b><button type="button" class="link" data-pair="1">개인 링크 연결</button></div>';
+  }
+  renderGc();
+}
+function renderSync(){
+  if(!SV.ready)$('sheet').textContent='';
+  $('saveInfo').textContent=svText();
+  $('syncNote').textContent='최근 기록은 이 브라우저에도 보관됩니다. 공용 기기라면 사용 후 연결을 해제해 주세요.';
+}
+function renderGc(){
+  const box=$('gcBox');
+  if(!box||box.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
+  const busy=!!SV.inflight||!!SV.timer||SV.loading;
+  box.innerHTML='<div class="h"><b>Google 세척 일정</b></div><p class="ts" role="status">'+esc(svText()||(SV.ready?'연결됨':'개인 링크를 연결하면 저장된 일정이 표시돼요.'))+'</p>'+
+    (SV.ready?'<label class="ts">알림 시간 (서울)<input type="time" id="gcTime" value="'+esc(SV.time)+'" '+(busy?'disabled':'')+'></label>':'')+
+    '<div class="row-actions"><button class="btn ghost" data-gcretry="1" '+(busy?'disabled':'')+'>'+(SV.conflict?'서버 기록 불러오기':!SV.ready||SV.err==='denied'?'개인 링크 연결':'동기화')+'</button>'+
+    (SV.ready?'<button class="btn ghost" data-unpair="1" '+(busy||hasChanges()?'disabled':'')+'>이 기기 연결 해제</button>':'')+'</div>';
+}
+function showPair(){
+  if($('pairBox'))return;
+  const box=document.createElement('dialog');box.id='pairBox';
+  box.innerHTML='<h2>이 기기 연결</h2><p>본인에게 받은 개인 링크를 붙여 넣으세요.</p><input type="password" aria-label="개인 링크" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="개인 링크"><div class="row-actions"><button type="button" class="btn ghost">취소</button><button type="button" class="btn">연결</button></div>';
+  document.body.append(box);
+  box.onclose=()=>box.remove();
+  const field=box.querySelector('input');
+  box.addEventListener('click',e=>{
+    e.stopPropagation();
+    if(!e.target.closest('button'))return;
+    if(e.target.closest('button')===box.querySelector('button')){box.close();return}
+    let value=field.value.trim();
+    try{const u=new URL(value);if(u.origin!==location.origin||u.pathname!==location.pathname)throw Error();value=new URLSearchParams(u.hash.slice(1)).get('key')||u.searchParams.get('key')||''}catch{}
+    if(!Device.valid(value)){box.querySelector('p').textContent='개인 링크 전체를 복사해 주세요.';return}
+    field.value='';box.close();svLoad(value);
+  });
+  box.showModal();
+}
+function disconnect(){
+  if(hasChanges()||SV.loading)return;
+  if(confirm('이 기기에 보관한 기록과 연결을 지울까요? Google 기록은 유지됩니다.')){
+    Device.forget();location.replace(location.pathname);
+  }
+}
+async function startDevice(){
+  const candidate=takeCleaningInvite();
+  svShow();
+  const cache=await Device.restore();
+  if(cache)applyRecord(cache,true);
+  if(candidate&&(!Device.has()||!Device.same(candidate)))await svLoad(candidate);
+  else if(Device.has()){if(hasChanges())svFlush();else svLoad()}
+  else{SV.source='new';svShow()}
+}
+function catchUp(){
+  if(!SV.ready||SV.otherTab||SV.conflict||SV.loading||SV.inflight||SV.timer)return;
+  if(hasChanges())svFlush();else if(Date.now()-SV.updated>30000||SV.err)svLoad();
+}
+window.addEventListener('online',catchUp);
+window.addEventListener('hashchange',()=>{
+  const invite=readCleaningInvite();
+  if(invite&&!Device.same(invite))svLoad(invite);
+});
+window.addEventListener('pageshow',e=>{if(e.persisted)catchUp()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)catchUp()});
+window.addEventListener('storage',async e=>{
+  if(e.key!==Device.store&&e.key!==null)return;
+  if(!e.newValue){if(SV.ready)location.reload();return}
+  if(!hasChanges()){
+    const gen=++SV.request;
+    SV.loading=false;SV.otherTab=true;
+    const record=await Device.restore();
+    if(gen===SV.request&&record&&!hasChanges()&&record.revision>=SV.rev&&!record.request&&!record.dirty){
+      SV.otherTab=false;applyRecord(record,true);return;
+    }
+    if(gen!==SV.request)return;
+  }
+  SV.otherTab=true;svShow();
+});
+window.addEventListener('beforeunload',e=>{if(SV.cacheError&&hasChanges()){e.preventDefault();e.returnValue=''}});
 function svSetTime(el){
   const v=el.value;
-  if(!SV.ready){el.value=SV.time;svBlocked();return}
+  if(!SV.ready||SV.otherTab){el.value=SV.time;svBlocked();return}
   if(!/^\d\d:\d\d$/.test(v)){el.value=SV.time;toast('알림 시간을 다시 골라 주세요');return}
   if(v===SV.time)return;
   SV.time=v;svQueue();toast('알림 시간을 '+v+'로 바꿨어요');
 }
-function svText(){
-  if(SV.loading)return '기록을 불러오는 중…';
-  if(!SV.ready)return SV.loadErr?'기록을 불러오지 못했어요':'';
-  if(SV.inflight||SV.timer||SV.dirty&&!SV.err)return '저장 중…';
-  if(SV.err)return '저장 안 됨: '+SV.err;
-  if(!SV.saved)return '';
-  return SV.pending?`저장됨 · Google '${GNAME}' 반영 대기`:`저장됨 · Google '${GNAME}' 반영됨`;
-}
-const svRetryable=()=>SV.ready&&!SV.inflight&&!SV.timer&&(!!SV.err||SV.pending);
-function svShow(){
-  const t=svText(),q=$('gcLine');
-  if(q){q.hidden=!t;q.querySelector('span').textContent=t;q.querySelector('button').hidden=!svRetryable()}
-  if($('saveInfo'))$('saveInfo').textContent=t;
-  renderGc();
-}
-function renderGc(){
-  const box=$('gcBox'),ae=document.activeElement;if(!box||box.contains(ae)&&ae.tagName==='INPUT')return;
-  const busy=!SV.ready||!!SV.inflight||!!SV.timer;
-  box.innerHTML=`<div class="h"><b>Google '${esc(GNAME)}'</b></div>
-    <p class="ts">저장할 때마다 항목별 다음 예정 1개씩을 이 앱 전용 캘린더에만 반영해요. 캘린더에서 바꾼 내용은 앱으로 가져오지 않아요.</p>
-    <p class="ts" aria-live="polite">${esc(svText()||'아직 저장한 기록이 없어요')}</p>
-    <label class="ts">알림 시간 (서울)<input type="time" id="gcTime" value="${esc(SV.time)}" ${SV.ready?'':'disabled'}></label>
-    <div class="row-actions"><button class="btn ghost" data-gcretry="1" ${busy?'disabled':''}>다시 시도</button></div>`;
-}
-window.addEventListener('beforeunload',e=>{if(SV.dirty||SV.inflight||SV.timer||SV.err){e.preventDefault();e.returnValue=''}});
-
 /* ---------- 길게 눌러 끌어 옮기기 (터치·마우스) ---------- */
 let drag=null,noClickUntil=0,lastTouch=0;
 const LP=300,SLOP=8;
@@ -1583,7 +1650,7 @@ gridEl.addEventListener('scroll',()=>{if(!onCalScroll.q){onCalScroll.q=1;request
 
 /* ---------- 시작: 서버에서 불러오기 (불러오기·화면 보기만으로는 저장하지 않음) ---------- */
 function widgetData_(i,k,v){if(!i||!v)throw Error("not saved");const y=t=>new Date(t).toISOString().slice(0,10),a=y(k+324e5),u=t=>new Date(t+"T00:00:00Z"),m=(t,e)=>y(u(t).getTime()+e*864e5),O=t=>{const e=u(t).getUTCDay();return e===0||e===6?t:m(t,e<=3?-e:6-e)},b=(t,e)=>Math.round((u(e)-u(t))/864e5),p=t=>!!t&&t.id!=="fpa-fun",j=t=>Object.values(i.logs).filter(e=>e.item===t),x=(t,e)=>Object.values(i.logs).find(s=>s.item===t&&s.date===e)||null,T=t=>j(t).map(e=>e.date).sort().pop()||null;function A(t){if(t.kind!=="days")return null;const e=T(t.id);if(t.next&&(!e||t.next>e)&&(t.nextAl===void 0||t.nextAl===(e||"")))return t.next;const s=Object.values(i.moves||{}).filter(n=>n.item===t.id&&n.anchor&&n.al===(e||"")).map(n=>n.from).sort()[0];if(s)return s;if(!e)return null;const c=m(e,+t.days||7);return t.wk?O(c):c}function D(t){const e={};for(const s of Object.values(i.moves||{}))s.item===t&&(e[s.from]=s.to);return e}function g(t,e){const s=A(t);if(!s)return[];const c=D(t.id);let n=e;for(const o in c)o>n&&(n=o);const r=[s];let f=1;for(;f<80;){const o=m(s,(+t.days||7)*f),d=t.wk?O(o):o;if(d>n)break;d!==r[r.length-1]&&r.push(d),f++}return r.map(o=>({raw:o,d:c[o]||o})).filter(o=>o.d<=e).sort((o,d)=>o.d<d.d?-1:o.d>d.d?1:0)}function C(t){const e=g(t,"9999-12-31");return e.length?e[0].d:null}function M(t,e){const s=new Map;for(const n of Object.values(i.logs))n.date===t&&p(i.items[n.item])&&s.set(n.item,{it:i.items[n.item],st:"done",log:n});for(const n of Object.values(i.plans))n.date===t&&p(i.items[n.item])&&!s.has(n.item)&&s.set(n.item,{it:i.items[n.item],st:"plan",plan:n});for(const n of Object.values(i.items)){if(s.has(n.id)||n.kind!=="days"||!p(n))continue;const r=g(n,t>=a?t:a);if(!r.length)continue;const f=r[0];if(f.d<a){const o=f.raw<f.d?f.raw:f.d;t===a&&s.set(n.id,{it:n,st:"late",late:b(o,a),first:o,key:f.raw});continue}if(t>=a){const o=r.find(d=>d.d===t);o&&s.set(n.id,{it:n,st:"due",key:o.raw})}}const c={late:0,due:1,plan:1,done:2};return[...s.values()].sort((n,r)=>c[n.st]-c[r.st]||(n.it.o||99)-(r.it.o||99))}const l={format:"cleaning-widget-1",day:a,captured:k,rev:v,items:[],done:[],due:[],next:[]},h=new Map;function w(t){if(!h.has(t.id)){let e=h.size;h.set(t.id,e);let s=["fpa-can","fpa-vin","bw-scale","bw-hepa","pot-boil","px-in","px-flt","hum-cit"].includes(t.id)?t.id:"other";l.items.push({key:e,kind:s,tag:t.tag.trim()})}return h.get(t.id)}for(const t of M(a,a))t.st==="done"?l.done.push(w(t.it)):l.due.push({key:w(t.it),date:t.first||a});for(const t of Object.values(i.items).filter(p).sort((e,s)=>(e.o||99)-(s.o||99))){const e=g(t,m(a,730)),s=e.length&&e[0].d>=a?e.map(n=>n.d):[];for(const n of Object.values(i.plans))n.item===t.id&&s.push(n.date);const c=s.filter(n=>n>a&&!x(t.id,n)).sort()[0];c&&l.next.push({key:w(t),date:c})}return l.next.sort((t,e)=>t.date.localeCompare(e.date)||t.key-e.key),l};(function(g){const d=document.getElementById("qtoggle"),i=document.createElement("div");i.id="phoneActions",i.style.cssText="display:flex;flex-wrap:wrap;gap:8px;margin:4px 10px 10px",d.before(i);const e=document.createElement("a");e.className="qtoggle",e.textContent="위젯 갱신",e.target="_top",e.href="#",e.id="phoneSend",i.append(d,e);for(const t of[d,e])t.style.cssText="margin:0;flex:1 1 106px;min-width:0;width:auto;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 5px;line-height:1.2;text-decoration:none;font-size:14px;font-weight:700";const n=document.createElement("div");n.hidden=!0,n.style.cssText="margin:6px 12px 12px;color:var(--mute);font-size:13px;line-height:1.5",i.after(n);const l=t=>{n.hidden=!1,n.textContent=t};function u(){const t=g();if(!t)return null;const r=JSON.stringify(t),s=unescape(encodeURIComponent(r));return"CC2."+btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}const f="저장을 마친 뒤 위젯 갱신을 다시 눌러 주세요.";e.addEventListener("click",t=>{t.stopPropagation();let r;try{r=u()}catch{}if(!r){t.preventDefault(),l(f);return}const s="scriptable:///run/"+encodeURIComponent("세척 달력")+"?cc="+r;s.length<6e3?(e.href=s,setTimeout(()=>e.href="#",1800)):t.preventDefault(),l("Scriptable이 열리지 않으면 자료를 복사한 뒤 Scriptable의 세척 달력에서 ‘복사한 자료 반영’을 누르세요. ");const c=document.createElement("button");c.type="button",c.className="link",c.style.minHeight="44px",c.textContent="자료 복사",n.append(c),c.onclick=async()=>{let o;try{o=u()}catch{}if(!o){l(f);return}const a=document.createElement("textarea");a.value=o,a.readOnly=!0,a.style.cssText="width:100%;max-height:50px;font-size:16px",a.setAttribute("aria-label","개인 위젯 자료"),n.append(a),a.focus(),a.select(),a.setSelectionRange(0,o.length);let p=!1;try{p=document.execCommand("copy")}catch{}if(!p)try{await navigator.clipboard.writeText(o),p=!0}catch{}p?l("복사했습니다. Scriptable → 세척 달력 → 복사한 자료 반영을 누르세요."):(c.remove(),n.prepend("아래 자료를 길게 눌러 전체 선택 후 복사하세요. "))}})})(()=>!SV.ready||SV.inflight||SV.timer||SV.dirty||!SV.saved||SV.err||SV.conflict?null:widgetData_(S,Date.now(),SV.rev));;
-function boot(){show(ui.v);render();connectPage()}
+function boot(){show(ui.v);render();startDevice()}
 const dayCheck=()=>{const t=ymd(new Date());if(t!==TODAY){TODAY=t;render()}};
 setInterval(dayCheck,60000);document.addEventListener('visibilitychange',dayCheck);
 boot();
