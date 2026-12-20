@@ -2,18 +2,25 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-wReX1vDu0iiqT47S8aWIg6isYy9jaKLke7IpFw2Dxgg=' 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-Pv1dYYJX38raQWAMW3b+gfTDryxxTIf2wFnHGKrzQms=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
-<script>// Take the personal link out of browser history before loading any other resource.
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-uI9G04f3CssrnBsuOpU3uc19+jzyoy3YWf6LXUQgssk=' 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-++STwu+ocmzqffSUDmlpiuTA69Mg/uhKN27l/0m3Cj8=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
+<script>// Home Screen installation uses the current document URL. Keep its fragment
+// on explicit invite visits only. Never add credentials to a plain launch.
+try{history.scrollRestoration='manual'}catch{}
 function readCleaningInvite(){
-  let url=new URL(location.href);
+  const url=new URL(location.href);
   const hash=new URLSearchParams(url.hash.slice(1));
   let value=hash.get('key')||hash.get('share')||hash.get('widget')||url.searchParams.get('key')||'';
-  if(url.hash||url.search){
-    try{history.replaceState(null,'',url.pathname)}
-    catch{location.replace(url.pathname);value=''}
+  if(url.search){
+    const clean=url.pathname+url.hash;
+    try{history.replaceState(history.state,'',clean)}
+    catch{location.replace(clean);value=''}
   }
-  url=null;
   return value;
+}
+function discardRejectedInvite(value){
+  if(location.hash&&value&&readCleaningInvite()===value){
+    try{history.replaceState(history.state,'',location.pathname)}catch{}
+  }
 }
 const takeCleaningInvite=(()=>{
   let value=readCleaningInvite();
@@ -29,7 +36,7 @@ const takeCleaningInvite=(()=>{
 <meta name="theme-color" content="#fbf6ee">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./apple-touch-icon.png">
-<link rel="manifest" href="./manifest.webmanifest">
+<link rel="manifest" href="./manifest.webmanifest?v=125">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f8f3e9,#101917);--ink:light-dark(#1d2a28,#ece6da);--mute:light-dark(#66726f,#a3aea9);
@@ -685,7 +692,7 @@ html:not(.calv) body{padding-bottom:calc(var(--tabh,64px) + 4px)}
     <p class="gcline" id="gcLine" hidden><span></span> <button class="link" data-gcretry="1" hidden>다시 시도</button></p>
     <div class="calcol">
     <div class="mhead">
-      <h2 id="mtitle" aria-live="polite">2026년 12월</h2>
+      <h2 id="mtitle" aria-live="polite"></h2>
       <div class="nav">
         <button class="icon" id="prev" aria-label="이전 달">‹</button>
         <button class="icon today-btn" id="goToday">오늘</button>
@@ -1022,6 +1029,7 @@ function restoreCal(){
   ensureRange(ui.m);const b=g.querySelector(`.mblock[data-m="${ui.m}"]`);if(!b)return;
   calIgnoreUntil=Date.now()+300;g.scrollTop=Math.max(0,b.offsetTop-dowH(g)+Math.max(0,Math.min(1,ui.mOff||0))*b.offsetHeight);calPending=false}
 function scrollToMonth(ym,smooth,showDay){
+  manualCalendar();
   const g=$('grid');if(!g.classList.contains('cont'))return;
   ensureRange(ym);ui.m=ym;ui.mOff=0;setTitle(ym);
   if(!calVisible()){calPending=true;return}
@@ -1032,8 +1040,25 @@ function scrollToMonth(ym,smooth,showDay){
   calIgnoreUntil=smooth?0:Date.now()+300;
   if(smooth&&g.scrollTo)try{g.scrollTo({top,behavior:'smooth'})}catch(e){g.scrollTop=top}else g.scrollTop=top}
 function setTitle(ym){const[y,m]=ym.split('-').map(Number),t=$('mtitle'),s=y+'년 '+m+'월';if(t.textContent!==s)t.textContent=s}
+// A fresh standalone window can restore an old scroll offset after first paint.
+// Only anchor during startup. A real gesture or navigation wins immediately.
+let calendarTouched=false;
+const launchUntil=performance.now()+2000;
+function manualCalendar(){calendarTouched=true;calIgnoreUntil=0}
+function firstMonth(){
+  if(calendarTouched||!calVisible()||calMode()!=='month')return;
+  ui.m=TODAY.slice(0,7);ui.mOff=0;
+  restoreCal();
+}
 function onCalScroll(){
-  const g=$('grid');if(!calVisible()||Date.now()<calIgnoreUntil)return;
+  const g=$('grid');if(!calVisible())return;
+  if(!calendarTouched&&(performance.now()<launchUntil||(!SV.ready&&SV.loading))){
+    const tb=topBlock(g);
+    if(tb&&(tb.m!==TODAY.slice(0,7)||Math.abs(tb.off)>2))firstMonth();
+    return;
+  }
+  if(Date.now()<calIgnoreUntil)return;
+  calendarTouched=true;
   lastCalScroll=Date.now();
   const tb=topBlock(g);if(tb){ui.m=tb.m;ui.mOff=tb.off/(tb.b.offsetHeight||1);setTitle(tb.m)}
   clearTimeout(mExtT);mExtT=setTimeout(extendMonths,180)}
@@ -1045,6 +1070,7 @@ function extendMonths(){
     if(tb){const nb=g.querySelector(`.mblock[data-m="${tb.m}"]`);g.scrollTop=nb.offsetTop+rel}}
   if(g.scrollTop+g.clientHeight>g.scrollHeight-900){const b=addM(mRange.b,12);g.insertAdjacentHTML('beforeend',monthsHTML(addM(mRange.b,1),b));mRange.b=b}}
 function renderCal(){
+  if(!calendarTouched){ui.m=TODAY.slice(0,7);ui.mOff=0}
   const mode=calMode(),g=$('grid');$('calMode').textContent=mode==='week'?'월간':'주간';$('calMode').setAttribute('aria-pressed',mode==='week');
   g.classList.toggle('wkmode',mode==='week');$('prev').setAttribute('aria-label',mode==='week'?'이전 주':'이전 달');$('next').setAttribute('aria-label',mode==='week'?'다음 주':'다음 달');
   if(mode==='week'){g.classList.remove('cont');mRange=null;g.scrollTop=0;return renderWeek()}
@@ -1346,18 +1372,33 @@ const Device=(()=>{
     });
   }
   function readLocal(){try{return localStorage.getItem(store)}catch{return null}}
+  async function unseal(saved){
+    const row=JSON.parse(saved),key=await localKey(false);
+    const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(row.iv)},key,decode(row.data));
+    const packet=JSON.parse(dec.decode(data));
+    if(!valid(packet.key)||(!goodRecord(packet)&&!packet.credentialOnly))throw Error('device');
+    return packet;
+  }
+  async function stored(){
+    const first=readLocal();
+    if(first)try{return {packet:await unseal(first),saved:first}}catch{}
+    const saved=await backup();
+    if(saved&&saved!==first)return {packet:await unseal(saved),saved};
+    return null;
+  }
+  async function persisted(value){
+    await serial;
+    try{return secret===value&&(await stored())?.packet.key===value}catch{return false}
+  }
   async function restore(){
     if(self!==top)return null;
     try{
       previous=readLocal();
-      const saved=previous||await backup();
-      if(!saved)return null;
-      const row=JSON.parse(saved),key=await localKey(false);
-      const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(row.iv)},key,decode(row.data));
-      const packet=JSON.parse(dec.decode(data));
-      if(!valid(packet.key)||(!goodRecord(packet)&&!packet.credentialOnly))return null;
+      const row=await stored();
+      if(!row)return null;
+      const {packet,saved}=row;
       secret=packet.key;restoredGrant=packet.credentialOnly?packet.key:'';
-      if(!previous&&!readLocal()){try{localStorage.setItem(store,saved);previous=saved}catch{}}
+      if(previous!==saved&&readLocal()===previous){try{localStorage.setItem(store,saved);previous=saved}catch{}}
       return packet;
     }catch{return null}
   }
@@ -1401,7 +1442,7 @@ const Device=(()=>{
       return obj;
     }finally{clearTimeout(tm)}
   }
-  return {restore,remember,forget,call,valid,accept(k){secret=k},has:()=>valid(secret),same:k=>secret===k,store};
+  return {restore,remember,persisted,forget,call,valid,accept(k){secret=k},has:()=>valid(secret),same:k=>secret===k,store};
 })();
 function goodRecord(r){
   return r&&Number.isSafeInteger(r.revision)&&r.revision>0&&r.state&&['items','logs','plans','moves'].every(k=>r.state[k]&&typeof r.state[k]==='object'&&!Array.isArray(r.state[k]))&&/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time);
@@ -1484,7 +1525,7 @@ async function svLoad(candidate=''){
     else applyRecord(r,false,!!candidate);
   }catch(e){
     if(gen!==SV.request||start!==SV.touched||SV.otherTab)return;
-    if(e.message==='denied'){SV.retryInvite='';clearTimeout(SV.retryTimer);if(candidate&&SV.ready&&Device.has()){toast('이 링크는 만료됐어요. 기존 연결을 유지합니다.');return}}
+    if(e.message==='denied'){discardRejectedInvite(candidate);SV.retryInvite='';clearTimeout(SV.retryTimer);if(candidate&&SV.ready&&Device.has()){toast('이 링크는 만료됐어요. 기존 연결을 유지합니다.');return}}
     else if(!SV.ready){
       if(candidate)SV.retryInvite=candidate;
       const n=SV.retries||0;
@@ -1617,14 +1658,30 @@ function showPair(){
   document.body.append(box);
   box.onclose=()=>box.remove();
   const field=box.querySelector('input');
-  box.addEventListener('click',e=>{
+  box.addEventListener('click',async e=>{
     e.stopPropagation();
     if(!e.target.closest('button'))return;
     if(e.target.closest('button')===box.querySelector('button')){box.close();return}
     let value=field.value.trim();
     try{const u=new URL(value);if(u.origin!==location.origin||u.pathname!==location.pathname)throw Error();const h=new URLSearchParams(u.hash.slice(1));value=h.get('key')||h.get('share')||u.searchParams.get('key')||''}catch{}
     if(!Device.valid(value)){box.querySelector('p').textContent='받은 링크 전체를 복사해 주세요.';return}
-    field.value='';box.close();svLoad(value);
+    const buttons=box.querySelectorAll('button'),msg=box.querySelector('p');
+    if(SV.loading||SV.inflight||SV.otherTab){msg.textContent='진행 중인 연결을 먼저 확인해 주세요.';return}
+    field.value='';field.disabled=true;
+    buttons.forEach(b=>b.disabled=true);
+    msg.setAttribute('role','status');msg.textContent='연결을 확인하고 있어요…';
+    await svLoad(value);
+    const linked=SV.ready&&Device.same(value);
+    if(linked){
+      const saved=await Device.persisted(value);
+      if(!saved){SV.cacheError=true;svShow()}
+      box.close();
+      toast(saved?'이 기기에 연결했어요':'기기에 저장할 수 없어요. 다음에도 받은 링크로 열어 주세요.');
+      return;
+    }
+    if(SV.retryInvite){box.close();return}
+    buttons.forEach(b=>b.disabled=false);field.disabled=false;
+    msg.textContent=SV.ready?'기존 연결을 유지했어요.':'연결하지 못했어요. 받은 링크를 확인해 주세요.';
   });
   box.showModal();
 }
@@ -1677,7 +1734,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted)catchUp()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)catchUp()});
 window.addEventListener('storage',async e=>{
   if(e.key!==Device.store&&e.key!==null)return;
-  if(!e.newValue){if(SV.ready)location.reload();return}
+  if(!e.newValue){if(SV.ready&&!hasChanges())location.replace(location.pathname);return}
   if(!hasChanges()){
     const gen=++SV.request;
     SV.loading=false;SV.otherTab=true;
@@ -1827,6 +1884,10 @@ function dEnd(x,y,cancel){
   moveEntry(g.item,g.from,c.dataset.d);
 }
 const gridEl=document.getElementById('grid');
+for(const event of ['pointerdown','touchstart','wheel','keydown'])gridEl.addEventListener(event,manualCalendar,{capture:true,passive:true});
+for(const id of ['prev','next','goToday','calMode'])$(id).addEventListener('click',manualCalendar,true);
+addEventListener('pageshow',e=>{if(!e.persisted)requestAnimationFrame(firstMonth)});
+document.fonts?.ready.then(()=>requestAnimationFrame(firstMonth));
 const tMove=e=>{if(e.__dh||!drag||!drag.touch)return;e.__dh=1;const p=e.touches[0];if(p)dMove(p.clientX,p.clientY,e)};
 const tEnd=e=>{if(e.__dh||!drag||!drag.touch)return;e.__dh=1;const p=e.changedTouches[0];if(p)dEnd(p.clientX,p.clientY,false);else dEnd(0,0,true)};
 const tCancel=e=>{if(e.__dh||!drag)return;e.__dh=1;dEnd(0,0,true)};
@@ -1847,7 +1908,10 @@ gridEl.addEventListener('scroll',()=>{if(!onCalScroll.q){onCalScroll.q=1;request
 /* ---------- 시작: 서버에서 불러오기 (불러오기·화면 보기만으로는 저장하지 않음) ---------- */
 function widgetData_(i,k,v){if(!i||!v)throw Error("not saved");const y=t=>new Date(t).toISOString().slice(0,10),a=y(k+324e5),u=t=>new Date(t+"T00:00:00Z"),m=(t,e)=>y(u(t).getTime()+e*864e5),O=t=>{const e=u(t).getUTCDay();return e===0||e===6?t:m(t,e<=3?-e:6-e)},b=(t,e)=>Math.round((u(e)-u(t))/864e5),p=t=>!!t&&t.id!=="fpa-fun",j=t=>Object.values(i.logs).filter(e=>e.item===t),x=(t,e)=>Object.values(i.logs).find(s=>s.item===t&&s.date===e)||null,T=t=>j(t).map(e=>e.date).sort().pop()||null;function A(t){if(t.kind!=="days")return null;const e=T(t.id);if(t.next&&(!e||t.next>e)&&(t.nextAl===void 0||t.nextAl===(e||"")))return t.next;const s=Object.values(i.moves||{}).filter(n=>n.item===t.id&&n.anchor&&n.al===(e||"")).map(n=>n.from).sort()[0];if(s)return s;if(!e)return null;const c=m(e,+t.days||7);return t.wk?O(c):c}function D(t){const e={};for(const s of Object.values(i.moves||{}))s.item===t&&(e[s.from]=s.to);return e}function g(t,e){const s=A(t);if(!s)return[];const c=D(t.id);let n=e;for(const o in c)o>n&&(n=o);const r=[s];let f=1;for(;f<80;){const o=m(s,(+t.days||7)*f),d=t.wk?O(o):o;if(d>n)break;d!==r[r.length-1]&&r.push(d),f++}return r.map(o=>({raw:o,d:c[o]||o})).filter(o=>o.d<=e).sort((o,d)=>o.d<d.d?-1:o.d>d.d?1:0)}function C(t){const e=g(t,"9999-12-31");return e.length?e[0].d:null}function M(t,e){const s=new Map;for(const n of Object.values(i.logs))n.date===t&&p(i.items[n.item])&&s.set(n.item,{it:i.items[n.item],st:"done",log:n});for(const n of Object.values(i.plans))n.date===t&&p(i.items[n.item])&&!s.has(n.item)&&s.set(n.item,{it:i.items[n.item],st:"plan",plan:n});for(const n of Object.values(i.items)){if(s.has(n.id)||n.kind!=="days"||!p(n))continue;const r=g(n,t>=a?t:a);if(!r.length)continue;const f=r[0];if(f.d<a){const o=f.raw<f.d?f.raw:f.d;t===a&&s.set(n.id,{it:n,st:"late",late:b(o,a),first:o,key:f.raw});continue}if(t>=a){const o=r.find(d=>d.d===t);o&&s.set(n.id,{it:n,st:"due",key:o.raw})}}const c={late:0,due:1,plan:1,done:2};return[...s.values()].sort((n,r)=>c[n.st]-c[r.st]||(n.it.o||99)-(r.it.o||99))}const l={format:"cleaning-widget-1",day:a,captured:k,rev:v,items:[],done:[],due:[],next:[]},h=new Map;function w(t){if(!h.has(t.id)){let e=h.size;h.set(t.id,e);let s=["fpa-can","fpa-vin","bw-scale","bw-hepa","pot-boil","px-in","px-flt","hum-cit"].includes(t.id)?t.id:"other";l.items.push({key:e,kind:s,tag:t.tag.trim()})}return h.get(t.id)}for(const t of M(a,a))t.st==="done"?l.done.push(w(t.it)):l.due.push({key:w(t.it),date:t.first||a});for(const t of Object.values(i.items).filter(p).sort((e,s)=>(e.o||99)-(s.o||99))){const e=g(t,m(a,730)),s=e.length&&e[0].d>=a?e.map(n=>n.d):[];for(const n of Object.values(i.plans))n.item===t.id&&s.push(n.date);const c=s.filter(n=>n>a&&!x(t.id,n)).sort()[0];c&&l.next.push({key:w(t),date:c})}return l.next.sort((t,e)=>t.date.localeCompare(e.date)||t.key-e.key),l};(function(g){const d=document.getElementById("qtoggle"),i=document.createElement("div");i.id="phoneActions",i.style.cssText="display:flex;flex-wrap:wrap;gap:8px;margin:4px 10px 10px",d.before(i);const e=document.createElement("a");e.className="qtoggle",e.textContent="위젯 갱신",e.target="_top",e.href="#",e.id="phoneSend",i.append(d,e);for(const t of[d,e])t.style.cssText="margin:0;flex:1 1 106px;min-width:0;width:auto;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 5px;line-height:1.2;text-decoration:none;font-size:14px;font-weight:700";const n=document.createElement("div");n.hidden=!0,n.style.cssText="margin:6px 12px 12px;color:var(--mute);font-size:13px;line-height:1.5",i.after(n);const l=t=>{n.hidden=!1,n.textContent=t};function u(){const t=g();if(!t)return null;const r=JSON.stringify(t),s=unescape(encodeURIComponent(r));return"CC2."+btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}const f="저장을 마친 뒤 위젯 갱신을 다시 눌러 주세요.";e.addEventListener("click",t=>{t.stopPropagation();let r;try{r=u()}catch{}if(!r){t.preventDefault(),l(f);return}const s="scriptable:///run/"+encodeURIComponent("세척 달력")+"?cc="+r;s.length<6e3?(e.href=s,setTimeout(()=>e.href="#",1800)):t.preventDefault(),l("Scriptable이 열리지 않으면 자료를 복사한 뒤 Scriptable의 세척 달력에서 ‘복사한 자료 반영’을 누르세요. ");const c=document.createElement("button");c.type="button",c.className="link",c.style.minHeight="44px",c.textContent="자료 복사",n.append(c),c.onclick=async()=>{let o;try{o=u()}catch{}if(!o){l(f);return}const a=document.createElement("textarea");a.value=o,a.readOnly=!0,a.style.cssText="width:100%;max-height:50px;font-size:16px",a.setAttribute("aria-label","개인 위젯 자료"),n.append(a),a.focus(),a.select(),a.setSelectionRange(0,o.length);let p=!1;try{p=document.execCommand("copy")}catch{}if(!p)try{await navigator.clipboard.writeText(o),p=!0}catch{}p?l("복사했습니다. Scriptable → 세척 달력 → 복사한 자료 반영을 누르세요."):(c.remove(),n.prepend("아래 자료를 길게 눌러 전체 선택 후 복사하세요. "))}})})(()=>!SV.ready||SV.inflight||SV.timer||SV.dirty||!SV.saved||SV.err||SV.conflict?null:widgetData_(S,Date.now(),SV.rev));;
 function boot(){show(ui.v);render();startDevice()}
-const dayCheck=()=>{const t=ymd(new Date());if(t!==TODAY){TODAY=t;render()}};
+const dayCheck=()=>{const t=ymd(new Date());if(t!==TODAY){
+  if(!calendarTouched){ui.sel=t;ui.m=t.slice(0,7);ui.mOff=0}
+  TODAY=t;render()
+}};
 setInterval(dayCheck,60000);document.addEventListener('visibilitychange',dayCheck);
 boot();
 }
