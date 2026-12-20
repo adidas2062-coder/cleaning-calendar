@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-wReX1vDu0iiqT47S8aWIg6isYy9jaKLke7IpFw2Dxgg=' 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-bqSGWgBnJjAy1jj7mqEyaiLNpCzyl/AFusONhaJbYYM=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-wReX1vDu0iiqT47S8aWIg6isYy9jaKLke7IpFw2Dxgg=' 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-Pv1dYYJX38raQWAMW3b+gfTDryxxTIf2wFnHGKrzQms=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
 <script>// Take the personal link out of browser history before loading any other resource.
 function readCleaningInvite(){
   let url=new URL(location.href);
@@ -1345,10 +1345,11 @@ const Device=(()=>{
       tx.oncomplete=()=>resolve(r.result);tx.onabort=tx.onerror=()=>reject(Error('device'));
     });
   }
+  function readLocal(){try{return localStorage.getItem(store)}catch{return null}}
   async function restore(){
     if(self!==top)return null;
     try{
-      previous=localStorage.getItem(store);
+      previous=readLocal();
       const saved=previous||await backup();
       if(!saved)return null;
       const row=JSON.parse(saved),key=await localKey(false);
@@ -1356,7 +1357,7 @@ const Device=(()=>{
       const packet=JSON.parse(dec.decode(data));
       if(!valid(packet.key)||(!goodRecord(packet)&&!packet.credentialOnly))return null;
       secret=packet.key;restoredGrant=packet.credentialOnly?packet.key:'';
-      if(!previous&&!localStorage.getItem(store)){localStorage.setItem(store,saved);previous=saved}
+      if(!previous&&!readLocal()){try{localStorage.setItem(store,saved);previous=saved}catch{}}
       return packet;
     }catch{return null}
   }
@@ -1373,10 +1374,12 @@ const Device=(()=>{
       const key=await localKey(true),iv=crypto.getRandomValues(new Uint8Array(12));
       const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(s));
       if(e!==epoch)return;
-      if(localStorage.getItem(store)!==previous){SV.otherTab=true;svShow();return}
+      if(readLocal()!==previous){SV.otherTab=true;svShow();return}
       const fresh=JSON.stringify({iv:encode(iv),data:encode(new Uint8Array(data))});
-      localStorage.setItem(store,fresh);previous=fresh;SV.cacheError=false;
-      await backup(fresh).catch(()=>{});
+      let primary=false;
+      try{localStorage.setItem(store,fresh);previous=fresh;primary=true}catch{}
+      try{await backup(fresh)}catch(err){if(!primary)throw err}
+      SV.cacheError=false;
     }).catch(()=>{restoredGrant='';SV.cacheError=true;svShow()});
   }
   async function forget(){
@@ -1471,7 +1474,8 @@ async function svLoad(candidate=''){
       const rank={owner:4,editor:3,viewer:2,widget:1};
       if((rank[SV.access]||0)>(rank[r.access||'owner']||0))return;
     }
-    if(candidate){Device.accept(candidate);SV.retryInvite=''}
+    SV.retryInvite='';SV.retries=0;clearTimeout(SV.retryTimer);
+    if(candidate)Device.accept(candidate);
     if(hasChanges()){
       if(r.revision===SV.rev){SV.conflict=false;SV.err=''}
       else if(r.time===SV.time&&JSON.stringify(r.state)===JSON.stringify(S)){SV.last=null;SV.dirty=false;applyRecord(r)}
@@ -1479,7 +1483,14 @@ async function svLoad(candidate=''){
     }else if(SV.ready&&r.revision<SV.rev){SV.err='older'}
     else applyRecord(r,false,!!candidate);
   }catch(e){
-    if(candidate&&e.message!=='denied'&&!Device.has())SV.retryInvite=candidate;
+    if(gen!==SV.request||start!==SV.touched||SV.otherTab)return;
+    if(e.message==='denied'){SV.retryInvite='';clearTimeout(SV.retryTimer);if(candidate&&SV.ready&&Device.has()){toast('이 링크는 만료됐어요. 기존 연결을 유지합니다.');return}}
+    else if(!SV.ready){
+      if(candidate)SV.retryInvite=candidate;
+      const n=SV.retries||0;
+      clearTimeout(SV.retryTimer);
+      if(n<3){SV.retries=n+1;SV.retryTimer=setTimeout(()=>{if(!SV.ready&&!SV.loading&&!SV.otherTab)catchUp()},[1200,3500,10000][n])}
+    }
     if(!candidate&&e.message==='denied'&&SV.access!=='owner'&&!hasChanges()){
       await Device.forget();SV.ready=false;S={items:{},plans:{},logs:{},moves:{}};document.body.setAttribute('data-unlinked','');render();
     }
@@ -1556,13 +1567,13 @@ function svText(){
   if(SV.conflict)return '변경이 겹쳐 기기의 기록을 보존했어요';
   if(!SV.ready){
     if(SV.err==='denied')return '연결을 확인해 주세요. 받은 링크를 다시 열어 주세요';
-    if(SV.err)return '연결을 확인한 뒤 링크를 다시 열어 주세요';
+    if(SV.err)return SV.loading?'다시 연결하고 있어요':'네트워크 연결 대기 중';
     return '';
   }
   if(SV.cacheError&&hasChanges())return '기기 저장 불가 · 동기화 전 창을 닫지 마세요';
   if(SV.err==='denied')return '기기 기록 · 개인 링크 다시 연결';
   if(hasChanges())return SV.err||!navigator.onLine?'이 기기에 저장 · 동기화 대기':'저장 중…';
-  if(SV.cacheError)return 'Google에 저장됨 · 기기 보관 불가';
+  if(SV.cacheError)return (isGuest()?accessName(SV.access):'저장됨')+' · 기기 저장 불가, 다음에도 받은 링크로 열어 주세요';
   if(SV.err||SV.source==='local'){
     const d=new Date(SV.updated);
     return '기기 기록'+(SV.updated?' · '+(d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):'');
@@ -1579,7 +1590,7 @@ function svShow(){
   $('saveInfo').textContent=t;
   if(!SV.ready){
     $('tsum').textContent='월간 달력';
-    $('today').innerHTML=SV.loading?'<div class="deviceIntro" role="status"><span><b>저장된 일정을 불러오고 있어요</b></span></div>':'<div class="deviceIntro"><span><b>기록을 보려면 연결해 주세요</b><small>받은 개인 링크나 공유 링크를 붙여 넣으세요.</small></span><button type="button" class="link" data-pair="1">링크 연결</button></div>';
+    $('today').innerHTML=SV.loading||((SV.retryInvite||Device.has())&&SV.err!=='denied')?'<div class="deviceIntro" role="status"><span><b>'+(SV.loading?'저장된 일정을 불러오고 있어요':'연결이 돌아오면 다시 불러올게요')+'</b></span></div>':'<div class="deviceIntro"><span><b>기록을 보려면 연결해 주세요</b><small>받은 개인 링크나 공유 링크를 붙여 넣으세요.</small></span><button type="button" class="link" data-pair="1">링크 연결</button></div>';
   }
   renderGc();
 }
@@ -1657,6 +1668,7 @@ window.addEventListener('online',catchUp);
 window.addEventListener('hashchange',()=>{
   const invite=readCleaningInvite();
   if(invite&&!hasChanges()){
+    SV.retries=0;
     if(SV.loading)SV.nextInvite=invite;
     else svLoad(Device.same(invite)?'':invite);
   }
@@ -1736,7 +1748,7 @@ async function manageInvite(action,role){
 function invitationPanel(){
   if(!SV.ready)return '';
   if(isGuest())return '<button type="button" class="link" data-pair="1">내 링크 연결</button>';
-  return '<details id="shareBox"><summary>달력 공유</summary><p class="ts">받은 분은 같은 기록을 봅니다. 완료 체크를 허용하면 다음 일정과 알림도 바뀝니다. 위젯은 보기 전용 링크를 사용해요. 개인 링크는 공유하지 마세요.</p>'+
+  return '<details id="shareBox"><summary>달력 공유</summary><p class="ts">받은 분은 같은 기록을 봅니다. 완료 체크를 허용하면 다음 일정과 알림도 바뀝니다. 완료 체크 링크를 끊거나 새로 만들면 기존 위젯의 열기 링크도 만료됩니다. 개인 링크는 공유하지 마세요.</p>'+
     ['editor','viewer'].map(role=>'<div class="row-actions"><button class="btn ghost" data-grant="'+role+'">'+linkRoleName(role)+' 링크 만들기</button><button class="link" data-revoke="'+role+'" aria-label="'+linkRoleName(role)+' 연결 끊기">끊기</button></div>').join('')+'</details>';
 }
 function svSetTime(el){
