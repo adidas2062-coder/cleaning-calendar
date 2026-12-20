@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-uI9G04f3CssrnBsuOpU3uc19+jzyoy3YWf6LXUQgssk=' 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-++STwu+ocmzqffSUDmlpiuTA69Mg/uhKN27l/0m3Cj8=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; script-src 'sha256-uI9G04f3CssrnBsuOpU3uc19+jzyoy3YWf6LXUQgssk=' 'sha256-Xn7h8r+RRUL3EWTlY1lEVmiTtcGTZb2aoR36uK4dzgk=' 'sha256-nMmLkeVLX5X+jm6Pk7WrIQBx0PwZTTbAQT1k2Sj3/wE=' 'sha256-YqMmtY4rs4dcsinT/Js0zuIXmdDiw24pltRFwDQk7ak='">
 <script>// Home Screen installation uses the current document URL. Keep its fragment
 // on explicit invite visits only. Never add credentials to a plain launch.
 try{history.scrollRestoration='manual'}catch{}
@@ -1344,91 +1344,230 @@ const Device=(()=>{
   const enc=new TextEncoder(),dec=new TextDecoder();
   let secret='',dbPromise,serial=Promise.resolve(),epoch=0,previous=null,restoredGrant='';
   const valid=k=>typeof k==='string'&&/^[0-9a-f]{64}$/.test(k);
-  const db=()=>dbPromise||(dbPromise=new Promise((resolve,reject)=>{
-    const req=indexedDB.open('cleaning-private-v2',1);
-    req.onupgradeneeded=()=>req.result.createObjectStore(name);
-    req.onerror=req.onblocked=()=>reject(new Error('device'));
-    req.onsuccess=()=>{const connection=req.result;connection.onversionchange=()=>{connection.close();dbPromise=null};resolve(connection)};
-  }));
-  async function localKey(create){
-    const db1=await db();
-    const generated=create?await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']):null;
-    return new Promise((resolve,reject)=>{
-      const tx=db1.transaction(name,create?'readwrite':'readonly'),os=tx.objectStore(name),r=os.get('local');
-      let key;
-      r.onsuccess=()=>{key=r.result;if(!key&&create){key=generated;os.add(key,'local')}};
-      tx.oncomplete=()=>key?resolve(key):reject(new Error('device'));
-      tx.onabort=tx.onerror=()=>reject(new Error('device'));
+  // Both the original local copy and the database copy depended on a single
+  // non-exportable IndexedDB key. Keep v2 readable; give the local copy a
+  // second, independent envelope. The origin-private file (or browser cache
+  // for older browsers) holds only random wrapping material, never a link,
+  // access credential or record. No cookies, network request or shared path.
+  const fileName='cleaning-calendar-recovery-v1';
+  const cacheName='cleaning-calendar:recovery:v1';
+  const localSlot=new URL('./.device-recovery-v1',location.href).href;
+  const disconnected='clean.disconnected.v1';
+  const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+  let repair=false,storageIssue=false,unpaired=false,stamp=0;
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  function bounded(promise,ms=1600){
+    let timer;
+    return Promise.race([promise,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('storage')),ms);
+    })]).finally(()=>clearTimeout(timer));
+  }
+  function db(){
+    if(!dbPromise){
+      const opening=new Promise((resolve,reject)=>{
+        const req=indexedDB.open('cleaning-private-v2',1);
+        let abandoned=false;
+        const fail=()=>{abandoned=true;reject(Error('device'))};
+        const timer=setTimeout(fail,1200);
+        req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(name))req.result.createObjectStore(name)};
+        req.onerror=req.onblocked=()=>{clearTimeout(timer);fail()};
+        req.onsuccess=()=>{
+          clearTimeout(timer);
+          const conn=req.result;
+          if(abandoned){conn.close();return}
+          conn.onversionchange=()=>{conn.close();if(dbPromise===opening)dbPromise=null};
+          conn.onclose=()=>{if(dbPromise===opening)dbPromise=null};
+          resolve(conn);
+        };
+      });
+      dbPromise=opening;
+      opening.catch(()=>{if(dbPromise===opening)dbPromise=null});
+    }
+    return dbPromise;
+  }
+  async function transact(mode,operation){
+    const connection=await db();
+    try{
+      return await bounded(new Promise((resolve,reject)=>{
+        const tx=connection.transaction(name,mode),result=operation(tx.objectStore(name));
+        tx.oncomplete=()=>resolve(result());
+        tx.onabort=tx.onerror=()=>reject(Error('device'));
+      }));
+    }catch(e){connection.close();dbPromise=null;throw e}
+  }
+  async function readDb(){
+    return transact('readonly',os=>{
+      const row=os.get('connection'),key=os.get('local'),stop=os.get('unpaired');
+      return ()=>({row:row.result,key:key.result,stop:!!stop.result});
     });
+  }
+  async function dbKey(){
+    const key=await transact('readonly',os=>{
+      const current=os.get('local');
+      return ()=>current.result;
+    });
+    if(key instanceof CryptoKey&&key.algorithm.name==='AES-GCM'&&!key.extractable&&
+        key.usages.includes('encrypt')&&key.usages.includes('decrypt'))return key;
+    // Replace a broken device key only when committing a verified payload.
+    return crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  }
+  async function writeDb(row,key){
+    return transact('readwrite',os=>{
+      os.put(key,'local');os.put(row,'connection');os.delete('unpaired');
+      return ()=>true;
+    });
+  }
+  async function privateBytes(create){
+    const dir=await navigator.storage.getDirectory();
+    const f=await dir.getFileHandle(fileName,{create});
+    let bytes=await (await f.getFile()).arrayBuffer();
+    if(create&&bytes.byteLength!==32){
+      const stream=await f.createWritable();
+      try{await stream.write(crypto.getRandomValues(new Uint8Array(32)));await stream.close()}
+      catch(e){await stream.abort().catch(()=>{});throw e}
+      bytes=await (await f.getFile()).arrayBuffer();
+    }
+    if(bytes.byteLength!==32)throw Error('file');
+    return bytes;
+  }
+  async function cachedBytes(create){
+    const cache=await caches.open(cacheName);
+    let found=await cache.match(localSlot);
+    if(create&&(!found||(await found.clone().arrayBuffer()).byteLength!==32)){
+      await cache.put(localSlot,new Response(crypto.getRandomValues(new Uint8Array(32))));
+      found=await cache.match(localSlot);
+    }
+    if(!found)throw Error('missing');
+    const bytes=await found.arrayBuffer();
+    if(bytes.byteLength!==32)throw Error('invalid');
+    return bytes;
+  }
+  async function recoveryKey(create,location){
+    let bytes;
+    if(create||location==='file'){
+      try{bytes=await privateBytes(create);location='file'}catch(e){if(!create)throw e}
+    }
+    if(!bytes){bytes=await cachedBytes(create);location='cache'}
+    const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['encrypt','decrypt']);
+    return {key,location};
   }
   const encode=arr=>{let s='';for(let i=0;i<arr.length;i+=8192)s+=String.fromCharCode(...arr.subarray(i,i+8192));return btoa(s)};
   const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-  async function backup(value){
-    const conn=await db();
-    return new Promise((resolve,reject)=>{
-      const tx=conn.transaction(name,value===undefined?'readonly':'readwrite'),o=tx.objectStore(name);
-      const r=value===undefined?o.get('connection'):value===null?o.clear():o.put(value,'connection');
-      tx.oncomplete=()=>resolve(r.result);tx.onabort=tx.onerror=()=>reject(Error('device'));
-    });
-  }
   function readLocal(){try{return localStorage.getItem(store)}catch{return null}}
-  async function unseal(saved){
-    const row=JSON.parse(saved),key=await localKey(false);
-    const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(row.iv)},key,decode(row.data));
-    const packet=JSON.parse(dec.decode(data));
-    if(!valid(packet.key)||(!goodRecord(packet)&&!packet.credentialOnly))throw Error('device');
-    return packet;
+  async function seal(key,bytes){
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes);
+    return {iv:encode(iv),data:encode(new Uint8Array(data))};
   }
+  async function unseal(key,row){
+    if(!key||!row?.iv||!row.data)return null;
+    try{
+      const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(row.iv)},key,decode(row.data));
+      const packet=JSON.parse(dec.decode(data));
+      if(!valid(packet.key)||(!goodRecord(packet)&&!packet.credentialOnly))return null;
+      if(packet.access&&!['owner','editor','viewer','widget'].includes(packet.access))return null;
+      return packet;
+    }catch{return null}
+  }
+  function parseRow(row){try{return JSON.parse(row)}catch{return null}}
   async function stored(){
-    const first=readLocal();
-    if(first)try{return {packet:await unseal(first),saved:first}}catch{}
-    const saved=await backup();
-    if(saved&&saved!==first)return {packet:await unseal(saved),saved};
-    return null;
+    const first=readLocal(),local=parseRow(first);
+    let stop=false;
+    try{stop=localStorage.getItem(disconnected)==='1'}catch{}
+    const [saved,secondary]=await Promise.all([
+      readDb().catch(()=>null),
+      local?.recovery?bounded(recoveryKey(false,local.recovery.location)).then(k=>unseal(k.key,local.recovery)).catch(()=>null):null
+    ]);
+    if(stop||saved?.stop)return {stop:true};
+    const row=parseRow(saved?.row);
+    const [primary,legacy]=await Promise.all([
+      unseal(saved?.key,row),
+      local&&(!row||row.iv!==local.iv||row.data!==local.data)?unseal(saved?.key,local):null
+    ]);
+    // Failed writes can leave one old copy. Pick the newest authenticated
+    // payload, never the apparent version of an untrusted outer envelope.
+    const values=[primary,secondary,legacy].filter(Boolean).sort((a,b)=>(b.written||0)-(a.written||0));
+    if(!values.length)return {issue:!!(first||saved?.row||!saved)};
+    const packet=values[0];
+    const current=p=>p&&p.key===packet.key&&p.written===packet.written;
+    return {packet,repair:!current(primary)||!current(secondary)};
   }
   async function persisted(value){
     await serial;
-    try{return secret===value&&(await stored())?.packet.key===value}catch{return false}
+    try{return secret===value&&(await stored()).packet?.key===value}catch{return false}
+  }
+  function keepStorage(){
+    try{
+      if(standalone()&&navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
+    }catch{}
   }
   async function restore(){
     if(self!==top)return null;
-    try{
-      previous=readLocal();
-      const row=await stored();
-      if(!row)return null;
-      const {packet,saved}=row;
-      secret=packet.key;restoredGrant=packet.credentialOnly?packet.key:'';
-      if(previous!==saved&&readLocal()===previous){try{localStorage.setItem(store,saved);previous=saved}catch{}}
-      return packet;
-    }catch{return null}
+    const e=epoch;
+    previous=readLocal();storageIssue=false;unpaired=false;
+    let result;
+    for(const delay of [0,120,420]){
+      if(delay)await pause(delay);
+      if(e!==epoch)return null;
+      result=await stored().catch(()=>({issue:true}));
+      if(!result.issue)break;
+    }
+    if(e!==epoch)return null;
+    storageIssue=!!result.issue;
+    unpaired=!!result.stop;
+    if(!result.packet)return null;
+    const packet=result.packet;
+    repair=result.repair;
+    stamp=Math.max(stamp,packet.written||0);
+    secret=packet.key;restoredGrant=packet.credentialOnly?packet.key:'';
+    keepStorage();
+    return packet;
   }
   function remember(payload){
     if(!secret||!SV.ready)return;
     if(payload.access&&payload.access!=='owner'&&!payload.dirty&&!payload.request){
-      if(restoredGrant===secret&&previous)return;
+      if(!repair&&restoredGrant===secret&&previous)return;
       payload={credentialOnly:true,access:payload.access};
     }
     restoredGrant=payload.credentialOnly?secret:'';
-    const e=epoch,s=JSON.stringify({...payload,key:secret});
+    stamp=Math.max(Date.now(),stamp+1);
+    const e=epoch,bytes=enc.encode(JSON.stringify({...payload,key:secret,written:stamp}));
     serial=serial.then(async()=>{
       if(e!==epoch)return;
-      const key=await localKey(true),iv=crypto.getRandomValues(new Uint8Array(12));
-      const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(s));
+      const [key,extra]=await Promise.all([dbKey().catch(()=>null),bounded(recoveryKey(true)).catch(()=>null)]);
+      const [primary,recovery]=await Promise.all([
+        key?seal(key,bytes).catch(()=>null):null,
+        extra?seal(extra.key,bytes).then(v=>({...v,location:extra.location})).catch(()=>null):null
+      ]);
       if(e!==epoch)return;
+      if(!primary&&!recovery)throw Error('device');
       if(readLocal()!==previous){SV.otherTab=true;svShow();return}
-      const fresh=JSON.stringify({iv:encode(iv),data:encode(new Uint8Array(data))});
-      let primary=false;
-      try{localStorage.setItem(store,fresh);previous=fresh;primary=true}catch{}
-      try{await backup(fresh)}catch(err){if(!primary)throw err}
+      const fresh=JSON.stringify({...primary,recovery});
+      let localOk=false;
+      try{
+        localStorage.setItem(store,fresh);previous=fresh;
+        localStorage.removeItem(disconnected);
+        localOk=readLocal()===fresh;
+      }catch{}
+      const dbOk=primary&&await writeDb(JSON.stringify(primary),key).catch(()=>false);
+      if(!dbOk&&!(localOk&&recovery))throw Error('device');
+      repair=!(localOk&&recovery&&dbOk);
+      storageIssue=false;unpaired=false;
       SV.cacheError=false;
     }).catch(()=>{restoredGrant='';SV.cacheError=true;svShow()});
   }
   async function forget(){
-    epoch++;secret='';restoredGrant='';
+    epoch++;secret='';restoredGrant='';unpaired=true;
     await serial;
-    await backup(null).catch(()=>{});
+    try{localStorage.setItem(disconnected,'1')}catch{}
     try{localStorage.removeItem(store);localStorage.removeItem('cleaning.source.v1');previous=null}catch{}
+    await Promise.allSettled([
+      transact('readwrite',os=>{os.clear();os.put(true,'unpaired');return ()=>true}),
+      bounded(Promise.resolve().then(()=>caches.delete(cacheName))),
+      bounded(Promise.resolve().then(()=>navigator.storage.getDirectory()).then(dir=>dir.removeEntry(fileName)))
+    ]);
   }
+
   async function call(action,value,key=secret){
     if(self!==top||!valid(key))throw Error('denied');
     const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),action==='write'?40000:20000);
@@ -1436,13 +1575,13 @@ const Device=(()=>{
       const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action,key,value}),referrerPolicy:'no-referrer',cache:'no-store',credentials:'omit',signal:ctrl.signal});
       if(!res.ok||!/^application\/json/i.test(res.headers.get('Content-Type')||''))throw Error('network');
       const obj=await res.json();
-      if(!obj||obj.denied)throw Error('denied');
-      if(obj.failed)throw Error('server');
+      if(obj?.denied===true)throw Error('denied');
+      if(!obj||obj.failed)throw Error('server');
       if(action==='read'&&!goodRecord(obj))throw Error('server');
       return obj;
     }finally{clearTimeout(tm)}
   }
-  return {restore,remember,persisted,forget,call,valid,accept(k){secret=k},has:()=>valid(secret),same:k=>secret===k,store};
+  return {restore,remember,persisted,forget,call,valid,accept(k){secret=k;storageIssue=false;keepStorage()},needsRepair:()=>repair,uncertain:()=>storageIssue,stopped:()=>unpaired&&standalone(),has:()=>valid(secret),same:k=>secret===k,store};
 })();
 function goodRecord(r){
   return r&&Number.isSafeInteger(r.revision)&&r.revision>0&&r.state&&['items','logs','plans','moves'].every(k=>r.state[k]&&typeof r.state[k]==='object'&&!Array.isArray(r.state[k]))&&/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time);
@@ -1473,7 +1612,7 @@ function svState(st){
 }
 /* 화면 막기: 불러오기 전·충돌 뒤 다시 불러오는 동안 입력 차단 */
 // Calendar layout and guides work even before a device is paired.
-Object.assign(SV,{access:'owner',updated:0,source:'initial',otherTab:false,cacheError:false,request:0,activeOp:'',touched:0});
+Object.assign(SV,{access:'owner',loading:true,updated:0,source:'initial',otherTab:false,cacheError:false,request:0,activeOp:'',touched:0});
 function hasChanges(){return !!(SV.dirty||SV.inflight||SV.last||SV.timer)}
 function remember(){
   Device.remember({access:SV.access,revision:SV.rev,state:S,time:SV.time,pending:SV.pending,updated:SV.updated,
@@ -1492,17 +1631,20 @@ function applyRecord(r,local=false,force=false){
   SV.last=local&&r.request||null;
   document.body.removeAttribute('data-unlinked');
   if(changed){render();sizePanels()}
-  if(!local&&(changed||force||wasPending||SV.cacheError))remember();
+  if(!local&&(changed||force||wasPending||SV.cacheError||Device.needsRepair()))remember();
   svShow();
 }
 function rejectConnection(e){
   SV.err=e.message==='denied'?'denied':'network';
   if(SV.ready)SV.source='local';
 }
-function svBlocked(){toast(isGuest()?(viewOnly()?'보기 전용입니다. 항목·주기에서 내 링크를 연결하세요.':'공유받은 달력에서는 완료만 바꿀 수 있어요'):'완료 체크 링크를 연결하면 기록을 바꿀 수 있어요')}
+function svBlocked(){toast(isGuest()?(viewOnly()?'보기 전용입니다. 항목·주기에서 다른 링크로 열 수 있어요.':'공유받은 달력에서는 완료만 바꿀 수 있어요'):'완료 체크 링크를 연결하면 기록을 바꿀 수 있어요')}
 async function svLoad(candidate=''){
   if(self!==top||SV.loading||SV.inflight||SV.otherTab)return;
-  if(candidate&&!Device.valid(candidate)){SV.err='denied';svShow();return}
+  if(candidate&&!Device.valid(candidate)){
+    if(!SV.ready&&!Device.has()){SV.err='denied';svShow()}
+    return;
+  }
   if(!candidate&&!Device.has()){SV.source='new';svShow();return}
   if(candidate&&hasChanges()&&!Device.same(candidate)){toast('기기에 남은 변경을 먼저 동기화해 주세요');return}
   if(hasChanges()&&SV.ready&&!candidate&&!SV.conflict){svFlush();return}
@@ -1517,6 +1659,10 @@ async function svLoad(candidate=''){
     }
     SV.retryInvite='';SV.retries=0;clearTimeout(SV.retryTimer);
     if(candidate)Device.accept(candidate);
+    if(SV.heldEdits&&!candidate){
+      const cache=SV.heldEdits;SV.heldEdits=null;
+      if(cache.access===r.access&&!cache.credentialOnly)applyRecord(cache,true);
+    }
     if(hasChanges()){
       if(r.revision===SV.rev){SV.conflict=false;SV.err=''}
       else if(r.time===SV.time&&JSON.stringify(r.state)===JSON.stringify(S)){SV.last=null;SV.dirty=false;applyRecord(r)}
@@ -1532,8 +1678,14 @@ async function svLoad(candidate=''){
       clearTimeout(SV.retryTimer);
       if(n<3){SV.retries=n+1;SV.retryTimer=setTimeout(()=>{if(!SV.ready&&!SV.loading&&!SV.otherTab)catchUp()},[1200,3500,10000][n])}
     }
-    if(!candidate&&e.message==='denied'&&SV.access!=='owner'&&!hasChanges()){
-      await Device.forget();SV.ready=false;S={items:{},plans:{},logs:{},moves:{}};document.body.setAttribute('data-unlinked','');render();
+    if(!candidate&&e.message==='denied'&&Device.has()&&!hasChanges()){
+      const inURL=readCleaningInvite();
+      if(Device.same(inURL))discardRejectedInvite(inURL);
+      SV.heldEdits=null;SV.ready=false;SV.pending=false;
+      S={items:{},plans:{},logs:{},moves:{}};
+      document.body.setAttribute('data-unlinked','');document.body.removeAttribute('data-access');
+      lastCalScroll=0;render();svShow();
+      await Device.forget();
     }
     if(gen===SV.request&&start===SV.touched)rejectConnection(e);
   }finally{
@@ -1590,6 +1742,7 @@ function svRetry(){
     acceptRemote();return;
   }
   if(SV.retryInvite&&!Device.has()){svLoad(SV.retryInvite);return}
+  if(SV.err==='storage'){startDevice();return}
   if(!Device.has()||SV.err==='denied'){showPair();return}
   if(hasChanges()||SV.pending&&!isGuest()){svFlush('google');return}
   svLoad();
@@ -1607,14 +1760,15 @@ function svText(){
   if(SV.otherTab)return '다른 탭에서 변경됨 · 이 탭은 저장 중지';
   if(SV.conflict)return '변경이 겹쳐 기기의 기록을 보존했어요';
   if(!SV.ready){
-    if(SV.err==='denied')return '연결을 확인해 주세요. 받은 링크를 다시 열어 주세요';
+    if(SV.err==='storage')return '기기에 저장된 정보를 읽을 수 없어요';
+    if(SV.err==='denied')return '사용할 수 없는 링크예요. 받은 링크를 다시 열어 주세요';
     if(SV.err)return SV.loading?'다시 연결하고 있어요':'네트워크 연결 대기 중';
     return '';
   }
   if(SV.cacheError&&hasChanges())return '기기 저장 불가 · 동기화 전 창을 닫지 마세요';
   if(SV.err==='denied')return '기기 기록 · 개인 링크 다시 연결';
   if(hasChanges())return SV.err||!navigator.onLine?'이 기기에 저장 · 동기화 대기':'저장 중…';
-  if(SV.cacheError)return (isGuest()?accessName(SV.access):'저장됨')+' · 기기 저장 불가, 다음에도 받은 링크로 열어 주세요';
+  if(SV.cacheError)return (isGuest()?accessName(SV.access):'저장됨')+' · 기기 저장 불가, 이 창에서만 연결돼요';
   if(SV.err||SV.source==='local'){
     const d=new Date(SV.updated);
     return '기기 기록'+(SV.updated?' · '+(d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):'');
@@ -1622,16 +1776,21 @@ function svText(){
   if(isGuest())return accessName(SV.access)+(SV.pending?' · 일정 반영 대기':' · 최신 기록');
   return SV.pending?'저장됨 · 캘린더 반영 대기':'저장됨 · Google 캘린더 반영됨';
 }
+function canOfferLink(){
+  return !SV.ready&&!SV.loading&&!SV.otherTab&&!SV.switching&&
+    (SV.err==='denied'||(!SV.err&&!SV.retryInvite&&!Device.has()&&SV.source==='new'));
+}
 function svShow(){
   const t=svText(),q=$('gcLine'),button=q.querySelector('button');
   q.querySelector('span').textContent=t;
   button.hidden=SV.loading||!!SV.inflight||!(SV.err||SV.otherTab||SV.pending);
-  button.textContent=SV.otherTab?'확인':SV.conflict?'기록 비교':SV.retryInvite?'다시 시도':SV.err==='denied'||!Device.has()?'링크 연결':'다시 시도';
+  button.textContent=SV.otherTab?'확인':SV.conflict?'기록 비교':canOfferLink()?'링크 연결':'다시 시도';
   q.hidden=!t&&button.hidden;
   $('saveInfo').textContent=t;
   if(!SV.ready){
     $('tsum').textContent='월간 달력';
-    $('today').innerHTML=SV.loading||((SV.retryInvite||Device.has())&&SV.err!=='denied')?'<div class="deviceIntro" role="status"><span><b>'+(SV.loading?'저장된 일정을 불러오고 있어요':'연결이 돌아오면 다시 불러올게요')+'</b></span></div>':'<div class="deviceIntro"><span><b>기록을 보려면 연결해 주세요</b><small>받은 개인 링크나 공유 링크를 붙여 넣으세요.</small></span><button type="button" class="link" data-pair="1">링크 연결</button></div>';
+    const progress=SV.loading?'저장된 일정을 불러오고 있어요':SV.err==='storage'?'저장소를 다시 확인해 주세요':'연결이 돌아오면 다시 불러올게요';
+    $('today').innerHTML=!canOfferLink()?'<div class="deviceIntro" role="status"><span><b>'+progress+'</b></span></div>':'<div class="deviceIntro"><span><b>기록을 보려면 연결해 주세요</b><small>받은 개인 링크나 공유 링크를 붙여 넣으세요.</small></span><button type="button" class="link" data-pair="1">링크 연결</button></div>';
   }
   renderGc();
 }
@@ -1645,9 +1804,10 @@ function renderGc(){
   if(!box||box.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
   const busy=!!SV.inflight||!!SV.timer||SV.loading;
   const opened=!!$('shareBox')?.open;
-  box.innerHTML='<div class="h"><b>Google 세척 일정</b></div><p class="ts" role="status">'+esc(svText()||(SV.ready?'연결됨':'받은 링크에서 저장된 일정이 표시돼요.'))+'</p>'+
+  box.innerHTML='<div class="h"><b>Google 세척 일정</b></div><p class="ts" role="status">'+esc(svText()||(SV.ready?'연결됨':canOfferLink()?'받은 링크에서 저장된 일정이 표시돼요.':'저장된 일정을 확인하고 있어요'))+'</p>'+
     (SV.ready&&!isGuest()?'<label class="ts">알림 시간 (서울)<input type="time" id="gcTime" value="'+esc(SV.time)+'" '+(busy?'disabled':'')+'></label>':'')+
-    '<div class="row-actions"><button class="btn ghost" data-gcretry="1" '+(busy?'disabled':'')+'>'+(SV.conflict?'서버 기록 불러오기':!SV.ready||SV.err==='denied'?'링크 연결':'동기화')+'</button>'+
+    '<div class="row-actions"><button class="btn ghost" data-gcretry="1" '+(busy?'disabled':'')+'>'+(SV.conflict?'서버 기록 불러오기':canOfferLink()?'링크 연결':SV.loading?'확인 중':SV.err&&!SV.ready?'다시 시도':'동기화')+'</button>'+
+    (SV.err==='storage'?'<button class="btn ghost" data-pair="1">받은 주소로 열기</button>':'')+
     (SV.ready?'<button class="btn ghost" data-unpair="1" '+(busy||hasChanges()?'disabled':'')+'>이 기기 연결 해제</button>':'')+'</div>'+invitationPanel();
   if(opened&&$('shareBox'))$('shareBox').open=true;
 }
@@ -1671,7 +1831,7 @@ function showPair(){
     buttons.forEach(b=>b.disabled=true);
     msg.setAttribute('role','status');msg.textContent='연결을 확인하고 있어요…';
     await svLoad(value);
-    const linked=SV.ready&&Device.same(value);
+    const linked=SV.ready&&Device.same(value)&&!SV.err;
     if(linked){
       const saved=await Device.persisted(value);
       if(!saved){SV.cacheError=true;svShow()}
@@ -1693,29 +1853,44 @@ async function disconnect(){
 }
 async function startDevice(){
   let candidate=takeCleaningInvite();
-  SV.loading=true;svShow();
+  SV.loading=true;SV.err='';SV.source='initial';svShow();
   const cache=await Device.restore();
-  SV.loading=false;
   if(SV.nextInvite){candidate=SV.nextInvite;SV.nextInvite=''}
-  if(cache?.credentialOnly)setAccess(cache.access);
-  else if(cache)applyRecord(cache,true);
-  if(cache&&Device.has()&&hasChanges()){svFlush();return}
-  if(cache&&Device.has()&&candidate&&!Device.same(candidate)){
-    try{
-      const r=await Device.call('read');
-      if(hasChanges())return;
-      applyRecord(r);
-      if((r.access||'owner')==='owner')return;
-    }catch(e){
-      if(e.message!=='denied'||hasChanges()){rejectConnection(e);svShow();return}
-      await Device.forget();SV.ready=false
-    }
+  if(Device.stopped()&&!cache)candidate='';
+  if(cache&&candidate&&!Device.valid(candidate))candidate='';
+  if(cache){
+    setAccess(cache.access);
+    // Only the owner's previously verified snapshot can render offline.
+    // Shared sessions must pass a live read before displaying even queued edits.
+    if(!cache.credentialOnly&&SV.access==='owner'){
+      applyRecord(cache,true);
+      if(Device.needsRepair())remember();
+    }else if(!cache.credentialOnly&&(cache.request||cache.dirty))SV.heldEdits=cache;
   }
-  if(candidate&&(!Device.has()||!Device.same(candidate)))await svLoad(candidate);
-  else if(Device.has()){if(hasChanges())svFlush();else svLoad()}
-  else{SV.source='new';svShow()}
+  SV.loading=false;
+  if(cache&&Device.has()){
+    if(hasChanges()){svFlush();return}
+    const different=candidate&&!Device.same(candidate);
+    SV.switching=!!different;
+    try{await svLoad()}finally{SV.switching=false}
+    if(!different||hasChanges()||SV.otherTab||SV.retryInvite)return;
+    if(SV.ready&&(SV.access==='owner'||SV.err))return;
+    if(!SV.ready&&SV.err!=='denied')return;
+  }
+  if(candidate){await svLoad(candidate);return}
+  if(cache)return;
+  if(Device.uncertain()){
+    SV.err='storage';svShow();
+    if(!SV.storageRetried){
+      SV.storageRetried=true;
+      setTimeout(()=>{if(!document.hidden&&!SV.loading&&!SV.ready&&SV.err==='storage'&&!$('pairBox'))startDevice()},2500);
+    }
+    return;
+  }
+  SV.source='new';svShow();
 }
 function catchUp(){
+  if(!SV.ready&&SV.err==='storage'&&!SV.loading&&!$('pairBox')){startDevice();return}
   if(!SV.ready&&SV.retryInvite&&!SV.loading){svLoad(SV.retryInvite);return}
   if(!SV.ready&&Device.has()&&!SV.loading){svLoad();return}
   if(!SV.ready||SV.otherTab||SV.conflict||SV.loading||SV.inflight||SV.timer)return;
@@ -1724,7 +1899,7 @@ function catchUp(){
 window.addEventListener('online',catchUp);
 window.addEventListener('hashchange',()=>{
   const invite=readCleaningInvite();
-  if(invite&&!hasChanges()){
+  if(invite&&!hasChanges()&&!SV.heldEdits){
     SV.retries=0;
     if(SV.loading)SV.nextInvite=invite;
     else svLoad(Device.same(invite)?'':invite);
@@ -1734,7 +1909,10 @@ window.addEventListener('pageshow',e=>{if(e.persisted)catchUp()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)catchUp()});
 window.addEventListener('storage',async e=>{
   if(e.key!==Device.store&&e.key!==null)return;
-  if(!e.newValue){if(SV.ready&&!hasChanges())location.replace(location.pathname);return}
+  if(!e.newValue){
+    if((SV.ready||SV.loading)&&!hasChanges())location.replace(location.pathname);
+    return;
+  }
   if(!hasChanges()){
     const gen=++SV.request;
     SV.loading=false;SV.otherTab=true;
@@ -1804,7 +1982,7 @@ async function manageInvite(action,role){
 }
 function invitationPanel(){
   if(!SV.ready)return '';
-  if(isGuest())return '<button type="button" class="link" data-pair="1">내 링크 연결</button>';
+  if(isGuest())return '<button type="button" class="link" data-pair="1">다른 링크로 열기</button>';
   return '<details id="shareBox"><summary>달력 공유</summary><p class="ts">받은 분은 같은 기록을 봅니다. 완료 체크를 허용하면 다음 일정과 알림도 바뀝니다. 완료 체크 링크를 끊거나 새로 만들면 기존 위젯의 열기 링크도 만료됩니다. 개인 링크는 공유하지 마세요.</p>'+
     ['editor','viewer'].map(role=>'<div class="row-actions"><button class="btn ghost" data-grant="'+role+'">'+linkRoleName(role)+' 링크 만들기</button><button class="link" data-revoke="'+role+'" aria-label="'+linkRoleName(role)+' 연결 끊기">끊기</button></div>').join('')+'</details>';
 }
